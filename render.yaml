@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: dsa-pathway
+    env: python
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn app:app --bind 0.0.0.0:$PORT"
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: PERPLEXITY_API_KEY
+        sync: false
