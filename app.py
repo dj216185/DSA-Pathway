@@ -13,8 +13,23 @@ from services.auth_service import AuthService
 
 load_dotenv()
 
-app = Flask(__name__, static_folder='frontend/dist', static_url_path='')
-CORS(app)
+# Check if frontend/dist exists (single service deployment) or not (separate deployment)
+SERVE_STATIC = os.path.exists('frontend/dist')
+
+if SERVE_STATIC:
+    # Single service - serve both API and static files
+    app = Flask(__name__, static_folder='frontend/dist', static_url_path='')
+    CORS(app)
+else:
+    # Separate services - API only with CORS for frontend domain
+    app = Flask(__name__)
+    frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
+    CORS(app, resources={
+        r"/api/*": {
+            "origins": [frontend_url, "http://localhost:3000"],
+            "supports_credentials": True
+        }
+    })
 
 # Initialize services
 question_service = QuestionService()
@@ -302,13 +317,21 @@ def explain_code():
 @app.route('/<path:path>')
 def serve(path):
     """
-    Serve React static files
+    Serve React static files (only for single service deployment)
     Handles SPA routing by serving index.html for all non-API routes
     """
-    if path != "" and os.path.exists(os.path.join(app.static_folder, path)):
-        return send_from_directory(app.static_folder, path)
+    if SERVE_STATIC:
+        if path != "" and os.path.exists(os.path.join(app.static_folder, path)):
+            return send_from_directory(app.static_folder, path)
+        else:
+            return send_from_directory(app.static_folder, 'index.html')
     else:
-        return send_from_directory(app.static_folder, 'index.html')
+        # For separate deployment, just return API info
+        return jsonify({
+            "message": "DSA-Pathway API",
+            "health": "/api/health",
+            "frontend": os.getenv('FRONTEND_URL', 'Not configured')
+        })
 
 
 if __name__ == '__main__':
