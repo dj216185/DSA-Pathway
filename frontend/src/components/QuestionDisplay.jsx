@@ -14,20 +14,20 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 
 const QuestionDisplay = ({ question, onNext }) => {
   const getDifficultyColor = (difficulty) => {
-    const colors = {
-      Easy: 'success',
-      Medium: 'warning',
-      Hard: 'error',
-    };
-    return colors[difficulty] || 'default';
+    const lower = difficulty?.toLowerCase();
+    if (lower === 'easy') return { bgcolor: '#63A361', color: '#fff' };
+    if (lower === 'medium') return { bgcolor: '#FFC50F', color: '#5B532C' };
+    if (lower === 'hard') return { bgcolor: '#E63946', color: '#fff' };
+    return { bgcolor: '#888', color: '#fff' };
   };
 
-  const getProblemUrl = (platform, questionId) => {
+  const getProblemUrl = (platform, question) => {
+    const slug = question.url_slug || question.title?.toLowerCase().replace(/\s+/g, '-') || question.id;
     const urls = {
-      leetcode: `https://leetcode.com/problems/${questionId}`,
-      hackerrank: `https://www.hackerrank.com/challenges/${questionId}`,
-      codeforces: `https://codeforces.com/problemset/problem/${questionId}`,
-      geeksforgeeks: `https://practice.geeksforgeeks.org/problems/${questionId}`,
+      leetcode: `https://leetcode.com/problems/${slug}/`,
+      hackerrank: `https://www.hackerrank.com/challenges/${slug}/`,
+      codeforces: `https://codeforces.com/problemset/problem/${question.id}/`,
+      geeksforgeeks: `https://practice.geeksforgeeks.org/problems/${slug}/`,
     };
     return urls[platform?.toLowerCase()] || '#';
   };
@@ -41,8 +41,10 @@ const QuestionDisplay = ({ question, onNext }) => {
           </Typography>
           <Chip 
             label={question.difficulty} 
-            color={getDifficultyColor(question.difficulty)}
-            sx={{ fontWeight: 'bold' }}
+            sx={{ 
+              fontWeight: 'bold',
+              ...getDifficultyColor(question.difficulty)
+            }}
           />
         </Box>
 
@@ -58,7 +60,7 @@ const QuestionDisplay = ({ question, onNext }) => {
           )}
           {question.platform && question.platform !== 'random' && (
             <Link
-              href={getProblemUrl(question.platform, question.id)}
+              href={getProblemUrl(question.platform, question)}
               target="_blank"
               rel="noopener noreferrer"
               sx={{ display: 'flex', alignItems: 'center', ml: 'auto' }}

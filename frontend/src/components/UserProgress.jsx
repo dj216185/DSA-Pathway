@@ -151,13 +151,15 @@ const UserProgress = ({ onClose }) => {
                             <Chip
                               label={q.difficulty}
                               size="small"
-                              color={
-                                q.difficulty === 'easy'
-                                  ? 'success'
-                                  : q.difficulty === 'medium'
-                                  ? 'warning'
-                                  : 'error'
-                              }
+                              sx={{
+                                bgcolor: q.difficulty?.toLowerCase() === 'easy' 
+                                  ? '#63A361' 
+                                  : q.difficulty?.toLowerCase() === 'medium'
+                                  ? '#FFC50F'
+                                  : '#E63946',
+                                color: q.difficulty?.toLowerCase() === 'medium' ? '#5B532C' : '#fff',
+                                fontWeight: 600
+                              }}
                             />
                             <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
                               {new Date(q.visited_at).toLocaleDateString()}

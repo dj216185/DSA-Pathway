@@ -143,7 +143,7 @@ const SolutionReview = ({ question, session, onNext, onBack }) => {
       {session.key_concepts && session.key_concepts.length > 0 && (
         <Card elevation={3} sx={{ mb: 3 }}>
           <CardContent sx={{ p: 4 }}>
-            <Typography variant="h6" gutterBottom>
+            <Typography variant="h6" gutterBottom sx={{ color: '#5B532C', fontWeight: 600 }}>
               Key Concepts to Master
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>

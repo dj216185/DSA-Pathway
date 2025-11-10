@@ -67,11 +67,11 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
     <Box>
       <Card elevation={3} sx={{ mb: 3 }}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h5" gutterBottom sx={{ mb: 3 }}>
+          <Typography variant="h5" gutterBottom sx={{ mb: 3, color: '#5B532C', fontWeight: 700 }}>
             🎯 Master These Concepts
           </Typography>
 
-          <Typography variant="body1" paragraph color="text.secondary">
+          <Typography variant="body1" paragraph sx={{ color: '#6B6340' }}>
             Click on any concept to learn more and get practice problems!
           </Typography>
 

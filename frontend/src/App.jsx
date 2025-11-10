@@ -9,6 +9,7 @@ import LearningFlow from './components/LearningFlow';
 import Login from './components/Login';
 import Signup from './components/Signup';
 import UserProgress from './components/UserProgress';
+import LandingPage from './components/LandingPage';
 import { visitQuestion } from './api';
 
 const theme = createTheme({
@@ -140,15 +141,24 @@ function AppContent() {
   const [learningSession, setLearningSession] = useState(null);
   const [showSignup, setShowSignup] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
+  const [showLanding, setShowLanding] = useState(true);
 
   const handleQuestionSelected = async (question) => {
     setCurrentQuestion(question);
     setLearningSession(null);
     
     // Track visited question if user is logged in
-    if (user && question.question_id) {
+    if (user) {
       try {
-        await visitQuestion(question);
+        // Ensure question has required fields for tracking
+        const questionToTrack = {
+          question_id: question.id || question.question_id || `${question.platform}-${question.title}`,
+          title: question.title,
+          difficulty: question.difficulty,
+          platform: question.platform,
+          visited_at: new Date().toISOString()
+        };
+        await visitQuestion(questionToTrack);
       } catch (error) {
         console.error('Failed to track question visit:', error);
       }
@@ -190,6 +200,18 @@ function AppContent() {
 
   // Show login/signup if not authenticated
   if (!user) {
+    if (showLanding) {
+      return (
+        <LandingPage
+          onGetStarted={() => setShowLanding(false)}
+          onLogin={() => {
+            setShowLanding(false);
+            setShowSignup(false);
+          }}
+        />
+      );
+    }
+    
     if (showSignup) {
       return (
         <Signup

@@ -14,8 +14,10 @@ class QuestionService:
         self.sample_questions = [
             {
                 "id": "1",
+                "question_id": "leetcode-1",
                 "platform": "leetcode",
                 "title": "Two Sum",
+                "url_slug": "two-sum",
                 "difficulty": "Easy",
                 "description": "Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.",
                 "examples": [
@@ -24,8 +26,10 @@ class QuestionService:
             },
             {
                 "id": "2",
+                "question_id": "leetcode-2",
                 "platform": "leetcode",
                 "title": "Add Two Numbers",
+                "url_slug": "add-two-numbers",
                 "difficulty": "Medium",
                 "description": "You are given two non-empty linked lists representing two non-negative integers. The digits are stored in reverse order, and each of their nodes contains a single digit. Add the two numbers and return the sum as a linked list.",
                 "examples": [
@@ -42,13 +46,16 @@ class QuestionService:
         # For now, use LLM to generate a realistic question based on platform and ID
         prompt = f"""Generate a DSA problem in JSON format for {platform} problem #{question_id}.
 Include: id, platform, title, difficulty, description, and examples array.
+For LeetCode problems, also include url_slug (lowercase title with hyphens).
 Return ONLY valid JSON, no additional text.
 
 Example format:
 {{
     "id": "{question_id}",
+    "question_id": "{platform}-{question_id}",
     "platform": "{platform}",
     "title": "Problem Title",
+    "url_slug": "problem-title",
     "difficulty": "Easy|Medium|Hard",
     "description": "Detailed problem description",
     "examples": [
@@ -102,8 +109,10 @@ Create a realistic coding interview problem with:
 Return ONLY valid JSON in this exact format:
 {{
     "id": "{question_num}",
+    "question_id": "random-{question_num}",
     "platform": "random",
     "title": "Unique Problem Title",
+    "url_slug": "unique-problem-title",
     "difficulty": "{difficulty}",
     "description": "Detailed problem description with constraints",
     "examples": [
