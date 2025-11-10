@@ -13,23 +13,18 @@ from services.auth_service import AuthService
 
 load_dotenv()
 
-# Check if frontend/dist exists (single service deployment) or not (separate deployment)
-SERVE_STATIC = os.path.exists('frontend/dist')
+# API only mode for separate deployment
+app = Flask(__name__)
 
-if SERVE_STATIC:
-    # Single service - serve both API and static files
-    app = Flask(__name__, static_folder='frontend/dist', static_url_path='')
-    CORS(app)
-else:
-    # Separate services - API only with CORS for frontend domain
-    app = Flask(__name__)
-    frontend_url = os.getenv('FRONTEND_URL', 'http://localhost:3000')
-    CORS(app, resources={
-        r"/api/*": {
-            "origins": [frontend_url, "http://localhost:3000"],
-            "supports_credentials": True
-        }
-    })
+# CORS configuration for separate frontend deployment
+CORS(app, resources={
+    r"/*": {
+        "origins": "*",  # Allow all origins for now, restrict in production
+        "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        "allow_headers": ["Content-Type", "Authorization"],
+        "supports_credentials": False
+    }
+})
 
 # Initialize services
 question_service = QuestionService()
@@ -313,25 +308,20 @@ def explain_code():
         return jsonify({"error": str(e)}), 500
 
 
-@app.route('/', defaults={'path': ''})
-@app.route('/<path:path>')
-def serve(path):
-    """
-    Serve React static files (only for single service deployment)
-    Handles SPA routing by serving index.html for all non-API routes
-    """
-    if SERVE_STATIC:
-        if path != "" and os.path.exists(os.path.join(app.static_folder, path)):
-            return send_from_directory(app.static_folder, path)
-        else:
-            return send_from_directory(app.static_folder, 'index.html')
-    else:
-        # For separate deployment, just return API info
-        return jsonify({
-            "message": "DSA-Pathway API",
+@app.route('/')
+def root():
+    """API info endpoint"""
+    return jsonify({
+        "message": "DSA-Pathway API",
+        "status": "running",
+        "endpoints": {
             "health": "/api/health",
-            "frontend": os.getenv('FRONTEND_URL', 'Not configured')
-        })
+            "auth": "/api/auth/*",
+            "questions": "/api/questions/*",
+            "learning": "/api/learning/*",
+            "user": "/api/user/*"
+        }
+    })
 
 
 if __name__ == '__main__':

@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// For production (single service), use empty string (same domain)
-// For development, use localhost
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+// Use environment variable for API URL
+// In production, this will be set to your Render backend URL
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
