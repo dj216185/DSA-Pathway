@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://gm8mpn3j-5000.inc1.devtunnels.ms';
+// For production (single service), use empty string (same domain)
+// For development, use localhost
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
