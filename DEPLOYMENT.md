@@ -1,59 +1,76 @@
-# DSA-Pathway Vercel Deployment Guide 🚀
+# DSA-Pathway Split Deployment Guide 🚀
 
-This project is configured for **Unified Deployment on Vercel**, hosting both the Python Flask API backend and the React frontend client under a single Vercel project for **free**.
+This guide explains how to deploy the **Flask Backend API** on **Render** (free tier Web Service) and the **React Frontend** on **Vercel** (free tier Static Site).
 
 ---
 
-## 🗺️ Project Architecture
+## 🗺️ Split Architecture
 
 ```mermaid
 graph TD
-    User([User Browser]) -->|All Requests| Vercel[Vercel Gateway]
-    Vercel -->|Static Routes / | ReactSPA[React Frontend <br/> static assets]
-    Vercel -->|API Routes /api/*| FlaskAPI[Flask API <br/> Serverless Function]
-    FlaskAPI -->|Data Read/Write| MongoDB[(MongoDB Atlas)]
-    FlaskAPI -->|AI Queries| Perplexity[Perplexity AI API]
+    User([User Browser]) -->|Loads Client| Vercel[Vercel Static Site]
+    User -->|API Requests /api/*| Render[Render Web Service]
+    Render -->|Read/Write| MongoDB[(MongoDB Atlas)]
+    Render -->|AI Prompts| Perplexity[Perplexity AI API]
 ```
 
 ---
 
-## ⚙️ How Vercel Setup Works
+## 📦 Step 1: Deploy the Backend on Render
 
-1. **`vercel.json` (Root)**: Configures Vercel to compile your [api/index.py](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/api/index.py) using the `@vercel/python` builder, and compile the [frontend/package.json](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/frontend/package.json) using the `@vercel/static-build` builder.
-2. **Same-Origin API Requests**: In production, the React frontend makes relative calls to `/api/*` on the same host, which is routed directly to the Flask serverless function, bypassing CORS completely.
+Deploying the backend to Render gives you a persistent runtime that supports running compilers/interpreters for the code runner.
+
+1. Go to the [Render Dashboard](https://dashboard.render.com/) and click **New + → Web Service**.
+2. Connect your GitHub repository.
+3. Configure the service settings:
+   * **Name**: `dsa-pathway-api`
+   * **Runtime**: `Python`
+   * **Build Command**: `pip install -r requirements.txt`
+   * **Start Command**: `gunicorn app:app --bind 0.0.0.0:$PORT`
+   * **Instance Type**: `Free`
+4. Add the following **Environment Variables** in Render:
+   * `FLASK_ENV`: `production`
+   * `PERPLEXITY_API_KEY`: Your Perplexity AI API Key
+   * `PERPLEXITY_MODEL`: `sonar`
+   * `MONGODB_URI`: Your MongoDB Atlas URI (ensure it is active)
+   * `MONGODB_DB_NAME`: `dsa_pathway`
+   * `JWT_SECRET`: A secure random string
+5. Click **Create Web Service**.
+6. Once deployed, copy your backend URL (e.g., `https://dsa-pathway-api.onrender.com`).
 
 ---
 
-## ⚠️ Important Limitation: Local Code Running
+## ⚛️ Step 2: Deploy the Frontend on Vercel
 
-> [!WARNING]
-> Because Vercel deploys your Flask app inside a **read-only serverless environment** (Lambda container), the **Local Code Runner** feature (`/api/run-code` endpoint) will **not** be able to execute user code in C++, C, Go, Java, TypeScript, etc., as those compilers and runtimes are not installed in the Vercel execution environment.
->
-> All core features like **User Auth**, **AI Intuition Analysis**, **Spaced Repetition Review**, and **Concept Explorer** will work perfectly. If you require the local code runner execution compiler, you must deploy the backend to a dedicated container host (like Render Web Service or Railway) instead.
+Vercel is the best platform to host Vite React static websites.
+
+1. Go to the [Vercel Dashboard](https://vercel.com/) and click **Add New... → Project**.
+2. Import your GitHub repository.
+3. **Crucial Settings Configuration**:
+   * **Root Directory**: Click *Edit* and select the **`frontend`** folder. (This tells Vercel to only build the React code and ignore the Python root files).
+   * **Framework Preset**: Should automatically detect **Vite**.
+   * **Build Command**: `npm run build`
+   * **Output Directory**: `dist`
+4. Expand the **Environment Variables** section and add:
+   * **Key**: `VITE_API_URL`
+   * **Value**: `https://your-backend-service-url.onrender.com` (Use the Render URL you copied in Step 1)
+5. Click **Deploy**. Vercel will compile the React code and link it to your backend!
 
 ---
 
-## 🚀 Steps to Deploy on Vercel
+## 🧪 Local Testing Checklist
 
-1. **Push Changes to GitHub**:
-   Ensure you commit the new [vercel.json](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/vercel.json) and [api/index.py](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/api/index.py) files.
+If you want to run the project locally before deploying:
 
-2. **Import Project to Vercel**:
-   * Go to the [Vercel Dashboard](https://vercel.com/) and click **Add New... → Project**.
-   * Import your GitHub repository.
-   * Vercel will automatically detect the configuration in `vercel.json`. Leave the framework preset as **Other**.
+1. **Activate Environment and Start Backend**:
+   ```powershell
+   .\.venv\Scripts\python.exe app.py
+   ```
+   *Note: If your MongoDB Atlas cluster has expired or is down, the console will print a warning and fallback to a **local JSON database** in the `data/` folder automatically.*
 
-3. **Configure Environment Variables**:
-   Under **Settings → Environment Variables** on Vercel, add the following variables:
-   
-   | Name | Value |
-   | :--- | :--- |
-   | `FLASK_ENV` | `production` |
-   | `PERPLEXITY_API_KEY` | Your Perplexity AI API key |
-   | `PERPLEXITY_MODEL` | `sonar` |
-   | `MONGODB_URI` | Your MongoDB Atlas connection URI |
-   | `MONGODB_DB_NAME` | `dsa_pathway` |
-   | `JWT_SECRET` | A secure random string to sign user auth tokens |
-
-4. **Deploy**:
-   Click **Deploy**. Vercel will build both your static React assets and the Python backend serverless function!
+2. **Start Frontend Dev Server**:
+   ```powershell
+   cd frontend
+   npm run dev
+   ```
+   *Visit `http://localhost:3000` to interact with the local application.*
