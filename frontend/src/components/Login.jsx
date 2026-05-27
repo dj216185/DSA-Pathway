@@ -31,12 +31,10 @@ const Login = ({ onLoginSuccess, onSwitchToSignup }) => {
 
     try {
       const result = await login(email, password);
-      
+
       if (result.success) {
-        // Store token and user data
-        localStorage.setItem('token', result.token);
-        localStorage.setItem('user', JSON.stringify(result.user));
-        onLoginSuccess(result.user);
+        // Pass token and user data to auth context (context handles localStorage)
+        onLoginSuccess(result.user, result.token);
       } else {
         setError(result.message || 'Login failed. Please try again.');
       }
@@ -62,9 +60,12 @@ const Login = ({ onLoginSuccess, onSwitchToSignup }) => {
       sx={{
         display: 'flex',
         justifyContent: 'center',
-        alignItems: 'center',
+        alignItems: { xs: 'flex-start', sm: 'center' },
         minHeight: '100vh',
         background: 'linear-gradient(135deg, #63A361 0%, #FFC50F 100%)',
+        pt: { xs: 'env(safe-area-inset-top, 24px)', sm: 0 },
+        pb: { xs: 'env(safe-area-inset-bottom, 24px)', sm: 0 },
+        px: { xs: 0, sm: 2 },
       }}
     >
       <Card
@@ -72,16 +73,16 @@ const Login = ({ onLoginSuccess, onSwitchToSignup }) => {
         sx={{
           width: '100%',
           maxWidth: 450,
-          m: 2,
+          m: { xs: 0, sm: 2 },
+          borderRadius: { xs: '0 0 20px 20px', sm: '20px' },
           background: 'rgba(255, 255, 255, 0.25)',
           backdropFilter: 'blur(10px)',
-          borderRadius: '20px',
           border: '1px solid rgba(255, 255, 255, 0.3)',
           boxShadow: '0 8px 32px 0 rgba(31, 38, 135, 0.2)',
         }}
       >
-        <CardContent sx={{ p: 4 }}>
-          <Box sx={{ textAlign: 'center', mb: 4 }}>
+        <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+          <Box sx={{ textAlign: 'center', mb: { xs: 3, sm: 4 } }}>
             <Typography variant="h3" gutterBottom sx={{ fontWeight: 'bold', color: 'primary.main' }}>
               DSA-Pathway
             </Typography>

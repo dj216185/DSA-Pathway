@@ -35,7 +35,7 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
     setError('');
 
     try {
-      const details = await exploreConcept(concept, { 
+      const details = await exploreConcept(concept, {
         question: question.title,
         preferredLanguage: question.preferredLanguage || 'python'
       });
@@ -67,11 +67,11 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
     <Box>
       <Card elevation={3} sx={{ mb: 3 }}>
         <CardContent sx={{ p: 4 }}>
-          <Typography variant="h5" gutterBottom sx={{ mb: 3, color: '#5B532C', fontWeight: 700 }}>
+          <Typography variant="h5" gutterBottom sx={{ mb: 3, color: (theme) => theme.palette.mode === 'dark' ? '#ffd54f' : '#5B532C', fontWeight: 700 }}>
             🎯 Master These Concepts
           </Typography>
 
-          <Typography variant="body1" paragraph sx={{ color: '#6B6340' }}>
+          <Typography variant="body1" paragraph sx={{ color: (theme) => theme.palette.mode === 'dark' ? 'text.secondary' : '#6B6340' }}>
             Click on any concept to learn more and get practice problems!
           </Typography>
 
@@ -82,9 +82,9 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
                 label={concept}
                 onClick={() => handleExploreConcept(concept)}
                 color={selectedConcept === concept ? 'primary' : 'default'}
-                sx={{ 
-                  fontSize: '1rem', 
-                  py: 2.5, 
+                sx={{
+                  fontSize: '1rem',
+                  py: 2.5,
                   cursor: 'pointer',
                   '&:hover': { transform: 'scale(1.05)' }
                 }}
@@ -142,7 +142,15 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
                 <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
                   Visual Representation
                 </Typography>
-                <Box sx={{ bgcolor: 'grey.100', p: 2, borderRadius: 1, fontFamily: 'monospace', whiteSpace: 'pre' }}>
+                <Box sx={{
+                  bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'grey.100',
+                  p: 2,
+                  borderRadius: 2,
+                  fontFamily: 'monospace',
+                  whiteSpace: 'pre',
+                  overflowX: 'auto',
+                  border: (theme) => theme.palette.mode === 'dark' ? '1px solid rgba(255,255,255,0.1)' : 'none'
+                }}>
                   {conceptDetails.visual}
                 </Box>
               </>
@@ -153,9 +161,9 @@ const ConceptExplorer = ({ session, question, onBack, onReset }) => {
                 <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
                   Code Example
                 </Typography>
-                <CodeBlock 
-                  code={conceptDetails.code_example} 
-                  language={question.preferredLanguage || 'python'} 
+                <CodeBlock
+                  code={conceptDetails.code_example}
+                  language={question.preferredLanguage || 'python'}
                 />
               </>
             )}

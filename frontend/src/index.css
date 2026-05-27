@@ -1,7 +1,13 @@
+/* ── Reset ──────────────────────────────────────────────────────────────────── */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -9,8 +15,176 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background: #f5f5f5;
+  /* Prevent overscroll bounce on iOS */
+  overscroll-behavior: none;
+  /* Prevent text size adjustment on orientation change */
+  -webkit-text-size-adjust: 100%;
 }
 
 code {
   font-family: 'Courier New', monospace;
+}
+
+/* ── Dark Mode ───────────────────────────────────────────────────────────────── */
+body.dark-mode {
+  background: #1a1025;
+  color: #e8e0f0;
+}
+
+/* ── Color Utilities ─────────────────────────────────────────────────────────── */
+.text-black {
+  color: #1a1a1a !important;
+}
+
+body.dark-mode .text-black {
+  color: #e8e0f0 !important;
+}
+
+.text-dark {
+  color: #5B532C !important;
+}
+
+body.dark-mode .text-dark {
+  color: #b8a8d0 !important;
+}
+
+/* ── Mobile: Horizontal Scroll Prevention ────────────────────────────────────── */
+body,
+#root {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+/* ── Mobile: Safe Area Insets (notch support) ───────────────────────────────── */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ── Mobile: Touch targets — minimum 44×44px (Apple HIG) ────────────────────── */
+button,
+[role="button"],
+.MuiButtonBase-root,
+.MuiIconButton-root {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* ── Mobile: Prevent double-tap zoom on buttons ─────────────────────────────── */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/* ── Mobile: Mermaid diagram horizontal scroll ──────────────────────────────── */
+.mermaid-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Mobile: Code blocks scroll ─────────────────────────────────────────────── */
+pre,
+code {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  word-break: break-word;
+}
+
+/* ── Mobile: Tables scroll ───────────────────────────────────────────────────── */
+.MuiTableContainer-root {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Mobile: MUI Tabs scroll ─────────────────────────────────────────────────── */
+.MuiTabs-root {
+  overflow-x: auto !important;
+}
+
+.MuiTabs-scroller {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Mobile: Accordion text wrap ────────────────────────────────────────────── */
+.MuiAccordionSummary-content {
+  word-break: break-word;
+}
+
+/* ── Mobile: Chip wrap ───────────────────────────────────────────────────────── */
+.MuiChip-label {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* ── Mobile: Dialog fullscreen on xs ────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .MuiDialog-paper {
+    margin: 8px !important;
+    max-height: calc(100vh - 16px) !important;
+    width: calc(100vw - 16px) !important;
+    border-radius: 16px !important;
+  }
+
+  /* Larger touch targets for chips */
+  .MuiChip-root {
+    height: 36px !important;
+  }
+
+  /* Prevent poppers/menus from overflowing */
+  .MuiPopper-root,
+  .MuiMenu-paper {
+    max-width: calc(100vw - 32px) !important;
+  }
+
+  /* Reduce accordion padding on mobile */
+  .MuiAccordionDetails-root {
+    padding: 8px 12px 12px !important;
+  }
+
+  /* Card content padding reduction mobile */
+  .MuiCardContent-root {
+    padding: 16px !important;
+  }
+
+  /* Reduce hero section padding */
+  .hero-section {
+    padding-top: 48px !important;
+    padding-bottom: 32px !important;
+  }
+}
+
+/* ── Scrollbar styling (webkit) ─────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(99, 163, 97, 0.35);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 163, 97, 0.6);
+}
+
+/* ── Mobile: Sticky bottom navigation placeholder ───────────────────────────── */
+.mobile-bottom-safe {
+  height: env(safe-area-inset-bottom, 16px);
+}
+
+/* ── Prevent text overflow in small containers ───────────────────────────────── */
+.MuiTypography-root {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }

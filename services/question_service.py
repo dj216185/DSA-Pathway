@@ -45,7 +45,7 @@ class QuestionService:
         """
         # For now, use LLM to generate a realistic question based on platform and ID
         prompt = f"""Generate a DSA problem in JSON format for {platform} problem #{question_id}.
-Include: id, platform, title, difficulty, description, and examples array.
+Include: id, platform, title, difficulty, description, tags (array of DSA concept tags like "Arrays", "Hash Maps", "Dynamic Programming"), tips (array of 2-3 short hint strings), and examples array.
 For LeetCode problems, also include url_slug (lowercase title with hyphens).
 Return ONLY valid JSON, no additional text.
 
@@ -58,6 +58,8 @@ Example format:
     "url_slug": "problem-title",
     "difficulty": "Easy|Medium|Hard",
     "description": "Detailed problem description",
+    "tags": ["Arrays", "Hash Maps"],
+    "tips": ["Think about using a hash map for O(1) lookup", "Consider the edge case of empty input"],
     "examples": [
         {{"input": "example input", "output": "example output", "explanation": "why"}}
     ]
@@ -105,6 +107,8 @@ Create a realistic coding interview problem with:
 - Clear problem description
 - 2-3 examples with input/output/explanation
 - Realistic constraints
+- Tags array with relevant DSA concepts
+- Tips array with 2-3 short hints
 
 Return ONLY valid JSON in this exact format:
 {{
@@ -115,6 +119,8 @@ Return ONLY valid JSON in this exact format:
     "url_slug": "unique-problem-title",
     "difficulty": "{difficulty}",
     "description": "Detailed problem description with constraints",
+    "tags": ["{topic}", "relevant-concept"],
+    "tips": ["Hint about approach", "Think about edge cases"],
     "examples": [
         {{"input": "example input", "output": "example output", "explanation": "why this output"}}
     ]

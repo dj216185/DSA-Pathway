@@ -2,7 +2,7 @@ import hashlib
 import secrets
 import jwt
 from datetime import datetime, timedelta
-from typing import Dict, Optional, Any
+from typing import Dict, Optional, Any, List
 import os
 from models.user import User, UserDatabase
 
@@ -34,6 +34,20 @@ class AuthService:
             'exp': datetime.utcnow() + timedelta(hours=JWT_EXPIRATION_HOURS)
         }
         return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    
+    def _user_to_response(self, user: User) -> Dict[str, Any]:
+        """Convert user to a safe response dict (no password hash)"""
+        return {
+            'user_id': user.user_id,
+            'username': user.username,
+            'email': user.email,
+            'visited_questions': user.visited_questions,
+            'completed_questions': user.completed_questions,
+            'last_accessed_question': user.last_accessed_question,
+            'login_streak': user.login_streak,
+            'total_logins': user.total_logins,
+            'last_login_date': user.last_login_date,
+        }
     
     def signup(self, username: str, email: str, password: str) -> Dict[str, Any]:
         """
@@ -82,22 +96,21 @@ class AuthService:
             password_hash=self._hash_password(password)
         )
         
+        # Record first login
+        user.record_login()
+        
         # Save to database
         if self.db.create_user(user):
             token = self._create_token(user)
+            print(f"[AUTH] Signup successful: {username} ({email})")
             return {
                 'success': True,
                 'message': 'User registered successfully',
                 'token': token,
-                'user': {
-                    'user_id': user.user_id,
-                    'username': user.username,
-                    'email': user.email,
-                    'visited_questions': user.visited_questions,
-                    'completed_questions': user.completed_questions
-                }
+                'user': self._user_to_response(user)
             }
         else:
+            print(f"[AUTH] Signup failed: {username} ({email})")
             return {
                 'success': False,
                 'message': 'Failed to create user',
@@ -139,20 +152,19 @@ class AuthService:
                 'user': None
             }
         
+        # Record login for streak
+        user.record_login()
+        self.db.update_user(user)
+        
         # Create token
         token = self._create_token(user)
         
+        print(f"[AUTH] Login successful: {user.username} ({email})")
         return {
             'success': True,
             'message': 'Login successful',
             'token': token,
-            'user': {
-                'user_id': user.user_id,
-                'username': user.username,
-                'email': user.email,
-                'visited_questions': user.visited_questions,
-                'completed_questions': user.completed_questions
-            }
+            'user': self._user_to_response(user)
         }
     
     def verify_token(self, token: str) -> Optional[Dict[str, Any]]:
@@ -176,13 +188,26 @@ class AuthService:
         return None
     
     def update_user_progress(self, user_id: str, question_data: Dict[str, Any]) -> bool:
-        """Update user's visited questions"""
+        """Update user's visited questions with full question data"""
+        user = self.db.get_user_by_id(user_id)
+        if not user:
+            print(f"[AUTH] Cannot update progress - user not found: {user_id}")
+            return False
+        
+        user.add_visited_question(question_data)
+        result = self.db.update_user(user)
+        print(f"[AUTH] Progress updated for {user.username}: visited '{question_data.get('title', 'unknown')}'")
+        return result
+    
+    def update_question_score(self, user_id: str, question_id: str, score: int) -> bool:
+        """Update score for a specific question"""
         user = self.db.get_user_by_id(user_id)
         if not user:
             return False
         
-        user.add_visited_question(question_data)
-        return self.db.update_user(user)
+        if user.update_question_score(question_id, score):
+            return self.db.update_user(user)
+        return False
     
     def mark_question_completed(self, user_id: str, question_id: str) -> bool:
         """Mark a question as completed for user"""
@@ -194,7 +219,7 @@ class AuthService:
         return self.db.update_user(user)
     
     def get_user_progress(self, user_id: str) -> Dict[str, Any]:
-        """Get user's progress data"""
+        """Get user's full progress data including tag stats"""
         user = self.db.get_user_by_id(user_id)
         if not user:
             return None
@@ -204,5 +229,44 @@ class AuthService:
             'completed_questions': user.completed_questions,
             'total_visited': len(user.visited_questions),
             'total_completed': len(user.completed_questions),
-            'progress_data': user.progress_data
+            'progress_data': user.progress_data,
+            'last_accessed_question': user.last_accessed_question,
+            'login_streak': user.login_streak,
+            'total_logins': user.total_logins,
+            'last_login_date': user.last_login_date,
+            'tag_stats': user.get_tag_stats(),
+            'weak_topics': user.get_weak_topics(),
         }
+    
+    def get_last_question(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Get the user's last accessed question for resume feature"""
+        user = self.db.get_user_by_id(user_id)
+        if not user or not user.last_accessed_question:
+            return None
+        return user.last_accessed_question
+    
+    def get_recent_questions(self, user_id: str, limit: int = 5) -> List[Dict[str, Any]]:
+        """Get user's most recently visited questions"""
+        user = self.db.get_user_by_id(user_id)
+        if not user:
+            return []
+        
+        # Sort by visited_at descending and take the latest N
+        sorted_questions = sorted(
+            user.visited_questions,
+            key=lambda q: q.get('visited_at', ''),
+            reverse=True
+        )
+        return sorted_questions[:limit]
+    
+    # --- Learning Session Caching ---
+    
+    def save_learning_session(self, user_id: str, question_id: str,
+                               question_data: Dict[str, Any],
+                               session_data: Dict[str, Any]) -> bool:
+        """Save AI-generated learning session to avoid redundant AI queries"""
+        return self.db.save_learning_session(user_id, question_id, question_data, session_data)
+    
+    def get_cached_session(self, user_id: str, question_id: str) -> Optional[Dict[str, Any]]:
+        """Get cached AI response for a question"""
+        return self.db.get_learning_session(user_id, question_id)

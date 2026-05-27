@@ -4,6 +4,8 @@ Flask backend for DSA-Pathway Learning Platform
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import os
+import subprocess
+import tempfile
 from dotenv import load_dotenv
 from functools import wraps
 from services.llm_service import call_llm
@@ -73,13 +75,17 @@ def signup():
         email = data.get('email')
         password = data.get('password')
         
+        print(f"[API] Signup attempt: {username} ({email})")
         result = auth_service.signup(username, email, password)
         
         if result['success']:
+            print(f"[API] Signup success: {username}")
             return jsonify(result), 201
         else:
+            print(f"[API] Signup failed: {result['message']}")
             return jsonify(result), 400
     except Exception as e:
+        print(f"[API] Signup error: {e}")
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -94,13 +100,17 @@ def login():
         email = data.get('email')
         password = data.get('password')
         
+        print(f"[API] Login attempt: {email}")
         result = auth_service.login(email, password)
         
         if result['success']:
+            print(f"[API] Login success: {email}")
             return jsonify(result), 200
         else:
+            print(f"[API] Login failed: {result['message']}")
             return jsonify(result), 401
     except Exception as e:
+        print(f"[API] Login error: {e}")
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -114,15 +124,12 @@ def verify_token(user_data):
     try:
         user = auth_service.db.get_user_by_id(user_data['user_id'])
         if user:
+            # Record login on token verify (covers app re-opens)
+            user.record_login()
+            auth_service.db.update_user(user)
             return jsonify({
                 "success": True,
-                "user": {
-                    'user_id': user.user_id,
-                    'username': user.username,
-                    'email': user.email,
-                    'visited_questions': user.visited_questions,
-                    'completed_questions': user.completed_questions
-                }
+                "user": auth_service._user_to_response(user)
             }), 200
         else:
             return jsonify({"success": False, "message": "User not found"}), 404
@@ -162,6 +169,7 @@ def visit_question(user_data):
         if not question:
             return jsonify({"success": False, "message": "Question data is required"}), 400
         
+        print(f"[API] Visit question: user={user_data['user_id']}, question={question.get('title', question.get('question_id', 'unknown'))}")
         success = auth_service.update_user_progress(user_data['user_id'], question)
         
         if success:
@@ -169,6 +177,7 @@ def visit_question(user_data):
         else:
             return jsonify({"success": False, "message": "Failed to update progress"}), 500
     except Exception as e:
+        print(f"[API] Visit question error: {e}")
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -196,6 +205,194 @@ def complete_question(user_data):
     except Exception as e:
         return jsonify({"success": False, "message": str(e)}), 500
 
+# --- New Progress & Resume Endpoints ---
+
+@app.route('/api/user/last-question', methods=['GET'])
+@token_required
+def get_last_question(user_data):
+    """
+    Get user's last accessed question for resume feature
+    """
+    try:
+        last = auth_service.get_last_question(user_data['user_id'])
+        if last:
+            return jsonify({"success": True, "question": last}), 200
+        else:
+            return jsonify({"success": False, "message": "No recent question"}), 404
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@app.route('/api/user/recent-questions', methods=['GET'])
+@token_required
+def get_recent_questions(user_data):
+    """
+    Get user's recently visited questions (for dashboard)
+    """
+    try:
+        limit = request.args.get('limit', 5, type=int)
+        questions = auth_service.get_recent_questions(user_data['user_id'], limit)
+        return jsonify({"success": True, "questions": questions}), 200
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@app.route('/api/user/update-score', methods=['POST'])
+@token_required
+def update_question_score(user_data):
+    """
+    Update score for a visited question
+    Request body: { "question_id": "...", "score": 7 }
+    """
+    try:
+        data = request.json
+        question_id = data.get('question_id')
+        score = data.get('score')
+        
+        if not question_id or score is None:
+            return jsonify({"success": False, "message": "question_id and score required"}), 400
+        
+        success = auth_service.update_question_score(user_data['user_id'], question_id, score)
+        if success:
+            return jsonify({"success": True, "message": "Score updated"}), 200
+        else:
+            return jsonify({"success": False, "message": "Failed to update score"}), 500
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+@app.route('/api/user/self-assessment', methods=['POST'])
+@token_required
+def save_self_assessment(user_data):
+    """
+    Save user's difficulty assessment and update review schedule
+    Request body: { "question_id": "...", "assessment": "easy"|"just_right"|"too_hard" }
+    """
+    try:
+        data = request.json
+        question_id = data.get('question_id')
+        assessment = data.get('assessment')
+        
+        if not question_id or not assessment:
+            return jsonify({"success": False, "message": "question_id and assessment required"}), 400
+        
+        # Fetch user ONCE so all mutations are on the same object
+        user = auth_service.db.get_user_by_id(user_data['user_id'])
+        if not user:
+            return jsonify({"success": False, "message": "User not found"}), 404
+
+        # Save the assessment
+        user.save_self_assessment(question_id, assessment)
+        
+        # Update spaced repetition schedule based on assessment
+        # easy -> easy, just_right -> medium, too_hard -> hard
+        difficulty_map = {
+            'easy': 'easy',
+            'just_right': 'medium',
+            'too_hard': 'hard'
+        }
+        user.update_review(question_id, difficulty_map.get(assessment, 'medium'))
+        
+        # Save user to persist changes
+        auth_service.db.update_user(user)
+        
+        return jsonify({"success": True, "message": "Assessment saved and review scheduled"}), 200
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+@app.route('/api/user/due-reviews', methods=['GET'])
+@token_required
+def get_due_reviews(user_data):
+    """
+    Get questions due for review
+    """
+    try:
+        user = auth_service.db.get_user_by_id(user_data['user_id'])
+        due_questions = user.get_due_reviews()
+        return jsonify({"success": True, "questions": due_questions}), 200
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+@app.route('/api/user/complete-review', methods=['POST'])
+@token_required
+def complete_review(user_data):
+    """
+    Mark a review as complete and schedule next
+    Request body: { "question_id": "...", "difficulty": "easy"|"medium"|"hard" }
+    """
+    try:
+        data = request.json
+        question_id = data.get('question_id')
+        difficulty = data.get('difficulty', 'medium')
+        
+        user = auth_service.db.get_user_by_id(user_data['user_id'])
+        if not user:
+            return jsonify({"success": False, "message": "User not found"}), 404
+        user.update_review(question_id, difficulty)
+        auth_service.db.update_user(user)
+        
+        return jsonify({"success": True, "message": "Review completed"}), 200
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+@app.route('/api/user/save-session', methods=['POST'])
+@token_required
+def save_learning_session(user_data):
+    """
+    Save an AI-generated learning session to avoid redundant AI queries
+    Request body: { "question_id": "...", "question": {...}, "session": {...} }
+    Requires: Authorization header with Bearer token
+    """
+    try:
+        data = request.json
+        question_id = data.get('question_id')
+        question = data.get('question')
+        session = data.get('session')
+        
+        if not question_id or not session:
+            return jsonify({"success": False, "message": "question_id and session are required"}), 400
+        
+        print(f"[API] Saving learning session: user={user_data['user_id']}, question={question_id}")
+        success = auth_service.save_learning_session(
+            user_data['user_id'], question_id, question, session
+        )
+        
+        if success:
+            return jsonify({"success": True, "message": "Session saved"}), 200
+        else:
+            return jsonify({"success": False, "message": "Failed to save session"}), 500
+    except Exception as e:
+        print(f"[API] Save session error: {e}")
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@app.route('/api/user/cached-session/<question_id>', methods=['GET'])
+@token_required
+def get_cached_session(user_data, question_id):
+    """
+    Get a cached AI-generated learning session for a question
+    Requires: Authorization header with Bearer token
+    """
+    try:
+        print(f"[API] Checking cached session: user={user_data['user_id']}, question={question_id}")
+        cached = auth_service.get_cached_session(user_data['user_id'], question_id)
+        
+        if cached:
+            print(f"[API] Cache HIT for question {question_id}")
+            return jsonify({
+                "success": True,
+                "session": cached.get('session'),
+                "question": cached.get('question'),
+                "cached_at": cached.get('updated_at')
+            }), 200
+        else:
+            print(f"[API] Cache MISS for question {question_id}")
+            return jsonify({"success": False, "message": "No cached session found"}), 404
+    except Exception as e:
+        print(f"[API] Get cached session error: {e}")
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# --- Question & Learning Endpoints ---
 
 @app.route('/api/questions/fetch', methods=['POST'])
 def fetch_question():
@@ -232,12 +429,13 @@ def submit_intuition():
         data = request.json
         question = data.get('question')
         intuition = data.get('intuition')
+        code = data.get('code')
         
         if not question or not intuition:
             return jsonify({"error": "Both question and intuition are required"}), 400
         
         # Analyze intuition and provide feedback with code
-        result = learning_service.analyze_intuition(question, intuition)
+        result = learning_service.analyze_intuition(question, intuition, code)
         
         return jsonify(result), 200
     except Exception as e:
@@ -247,7 +445,8 @@ def submit_intuition():
 @app.route('/api/learning/explore-concept', methods=['POST'])
 def explore_concept():
     """
-    Explore a specific concept in depth
+    Explore a specific concept in depth.
+    First checks global topic cache, then calls LLM if needed.
     Request body: { "concept": "Binary Search", "context": {...} }
     """
     try:
@@ -258,11 +457,86 @@ def explore_concept():
         if not concept:
             return jsonify({"error": "concept is required"}), 400
         
+        # Check cache first to save API costs
+        cached = auth_service.db.get_topic_by_concept(concept)
+        if cached and cached.get('data'):
+            print(f"[API] Topic cache HIT: {concept}")
+            # Still increment explore count & track user
+            user_id = None
+            auth_header = request.headers.get('Authorization', '')
+            if auth_header.startswith('Bearer '):
+                try:
+                    token = auth_header.split(' ')[1]
+                    decoded = auth_service.verify_token(token)
+                    if decoded:
+                        user_id = decoded.get('user_id')
+                except:
+                    pass
+            auth_service.db.save_topic(concept, cached['data'], explored_by=user_id)
+            return jsonify(cached['data']), 200
+        
+        # Cache miss — call LLM
+        print(f"[API] Topic cache MISS: {concept}, calling LLM")
         exploration = learning_service.explore_concept(concept, context)
+        
+        # Save to global topics cache
+        user_id = None
+        auth_header = request.headers.get('Authorization', '')
+        if auth_header.startswith('Bearer '):
+            try:
+                token = auth_header.split(' ')[1]
+                decoded = auth_service.verify_token(token)
+                if decoded:
+                    user_id = decoded.get('user_id')
+            except:
+                pass
+        auth_service.db.save_topic(concept, exploration, explored_by=user_id)
         
         return jsonify(exploration), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/topics', methods=['GET'])
+def get_topics():
+    """
+    Get topics for dashboard. Returns user's explored topics if authenticated,
+    otherwise returns globally popular topics. Falls back to defaults for new users.
+    """
+    DEFAULT_TOPICS = [
+        {'concept': 'Arrays', 'explore_count': 0, 'data': {'definition': 'Contiguous memory storage for elements of the same type.'}},
+        {'concept': 'Hash Maps', 'explore_count': 0, 'data': {'definition': 'Key-value pairs with O(1) average lookup time.'}},
+        {'concept': 'Two Pointers', 'explore_count': 0, 'data': {'definition': 'Use two indices to traverse data efficiently.'}},
+        {'concept': 'Binary Search', 'explore_count': 0, 'data': {'definition': 'Divide and conquer on sorted data for O(log n) search.'}},
+        {'concept': 'Linked Lists', 'explore_count': 0, 'data': {'definition': 'Sequential nodes connected via pointers.'}},
+        {'concept': 'Dynamic Programming', 'explore_count': 0, 'data': {'definition': 'Break problems into overlapping subproblems and cache results.'}},
+    ]
+    try:
+        limit = request.args.get('limit', 6, type=int)
+        topics = []
+        
+        # Try user-specific topics first
+        auth_header = request.headers.get('Authorization', '')
+        if auth_header.startswith('Bearer '):
+            try:
+                token = auth_header.split(' ')[1]
+                decoded = auth_service.verify_token(token)
+                if decoded:
+                    topics = auth_service.db.get_user_topics(decoded['user_id'], limit)
+            except:
+                pass
+        
+        # Fall back to popular global topics
+        if not topics:
+            topics = auth_service.db.get_popular_topics(limit)
+        
+        # Fall back to hardcoded defaults for brand new platforms
+        if not topics:
+            topics = DEFAULT_TOPICS[:limit]
+        
+        return jsonify({"success": True, "topics": topics}), 200
+    except Exception as e:
+        return jsonify({"success": False, "topics": DEFAULT_TOPICS, "message": str(e)}), 200
 
 
 @app.route('/api/learning/practice-questions', methods=['POST'])
@@ -308,6 +582,153 @@ def explain_code():
         return jsonify({"error": str(e)}), 500
 
 
+
+@app.route('/api/learning/generate-system-design', methods=['POST'])
+def generate_system_design():
+    """
+    Generate a complete System Design case study for a user prompt
+    Request body: { "topic": "Design Twitter" }
+    """
+    try:
+        data = request.json
+        topic = data.get('topic')
+        
+        if not topic:
+            return jsonify({"error": "topic is required"}), 400
+            
+        design = learning_service.generate_system_design(topic)
+        
+        return jsonify(design), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/run-code', methods=['POST'])
+def run_code():
+    """
+    Execute user code safely-ish locally.
+    Request body: { "code": "...", "language": "python", "input": "" }
+    """
+    try:
+        data = request.json
+        code = data.get('code')
+        # Map frontend language names to internal identifiers
+        lang_map = {
+            'c++': 'cpp',
+            'c': 'c',
+            'java': 'java',
+            'javascript': 'javascript',
+            'typescript': 'typescript',
+            'go': 'go',
+            'python': 'python'
+        }
+        raw_lang = data.get('language', 'python').lower()
+        language = lang_map.get(raw_lang, raw_lang)
+        user_input = data.get('input', '')
+        
+        if not code:
+            return jsonify({"error": "No code provided"}), 400
+            
+        # Define extensions and commands
+        config = {
+            'python': {'ext': '.py', 'cmd': ['python']},
+            'javascript': {'ext': '.js', 'cmd': ['node']},
+            'typescript': {'ext': '.ts', 'cmd': ['ts-node']}, # Requires ts-node
+            'go': {'ext': '.go', 'cmd': ['go', 'run']},
+            'cpp': {'ext': '.cpp', 'compile': ['g++', '-o'], 'compiled': True},
+            'c': {'ext': '.c', 'compile': ['gcc', '-o'], 'compiled': True},
+            'java': {'ext': '.java', 'compiled': True, 'class': 'Main'} # Special handling
+        }
+        
+        if language not in config:
+            return jsonify({"error": f"Language '{language}' execution not supported locally yet."}), 400
+            
+        conf = config[language]
+        
+        # Create temp directory to avoid messy file handling
+        with tempfile.TemporaryDirectory() as temp_dir:
+            # Determine filename
+            filename = 'Main' + conf['ext'] if language == 'java' else f'script{conf["ext"]}'
+            script_path = os.path.join(temp_dir, filename)
+            
+            with open(script_path, 'w', encoding='utf-8') as f:
+                f.write(code)
+            
+            # Execution logic
+            try:
+                if language == 'java':
+                    # javac Main.java && java -cp . Main
+                    compile_proc = subprocess.run(
+                        ['javac', filename],
+                        cwd=temp_dir,
+                        capture_output=True,
+                        text=True,
+                        timeout=10
+                    )
+                    if compile_proc.returncode != 0:
+                        return jsonify({
+                            "stdout": compile_proc.stdout,
+                            "stderr": compile_proc.stderr,
+                            "exit_code": compile_proc.returncode,
+                            "error": "Compilation Failed"
+                        }), 200
+                        
+                    run_cmd = ['java', '-cp', '.', 'Main']
+                    
+                elif conf.get('compiled'):
+                    # Compile first
+                    exe_name = 'script.exe' if os.name == 'nt' else 'script'
+                    exe_path = os.path.join(temp_dir, exe_name)
+                    compile_cmd = conf['compile'] + [exe_path, script_path]
+                    
+                    compile_proc = subprocess.run(
+                        compile_cmd,
+                        cwd=temp_dir,
+                        capture_output=True,
+                        text=True,
+                        timeout=10
+                    )
+                    if compile_proc.returncode != 0:
+                        return jsonify({
+                            "stdout": compile_proc.stdout,
+                            "stderr": compile_proc.stderr,
+                            "exit_code": compile_proc.returncode,
+                            "error": "Compilation Failed"
+                        }), 200
+                        
+                    run_cmd = [exe_path]
+                else:
+                    # Interpreted
+                    run_cmd = conf['cmd'] + [script_path]
+                
+                # Run the code
+                result = subprocess.run(
+                    run_cmd,
+                    cwd=temp_dir,
+                    input=user_input,
+                    capture_output=True,
+                    text=True,
+                    timeout=5
+                )
+                
+                output = {
+                    "stdout": result.stdout,
+                    "stderr": result.stderr,
+                    "exit_code": result.returncode
+                }
+                return jsonify(output), 200
+                
+            except subprocess.TimeoutExpired:
+                return jsonify({"error": "Execution timed out (5s limit)"}), 408
+            except FileNotFoundError:
+                return jsonify({"error": "Compiler/Interpreter not found. Please ensure it is installed and in PATH."}), 500
+            except Exception as exec_err:
+                return jsonify({"error": str(exec_err)}), 500
+                
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route('/')
 def root():
     """API info endpoint"""
@@ -327,4 +748,9 @@ def root():
 if __name__ == '__main__':
     port = int(os.getenv('FLASK_PORT', 5000))
     debug = os.getenv('FLASK_ENV') == 'development'
+    print(f"\n{'='*60}")
+    print(f"  DSA-Pathway API Server")
+    print(f"  Port: {port} | Debug: {debug}")
+    print(f"  MongoDB: Connected to '{os.getenv('MONGODB_DB_NAME', 'dsa_pathway')}'")
+    print(f"{'='*60}\n")
     app.run(debug=debug, port=port, host='0.0.0.0')

@@ -1,0 +1,5 @@
+DB Connected: YES
+Users count: 0
+Sessions count: 0
+
+All checks passed!

@@ -8,11 +8,33 @@ import {
   Button,
   Divider,
   Link,
+  Menu,
+  MenuItem,
 } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import TimerIcon from '@mui/icons-material/Timer';
 
-const QuestionDisplay = ({ question, onNext }) => {
+const QuestionDisplay = ({ question, onNext, onStartTimer, isTimerActive }) => {
+  const [anchorEl, setAnchorEl] = React.useState(null);
+  const open = Boolean(anchorEl);
+
+  const handleTimerClick = (event) => {
+    if (isTimerActive) {
+      // If active, maybe show stop? But stop is on TimerBar.
+      // Or just focus on timer. For now, do nothing or toggle.
+      onStartTimer(); // Existing toggle behavior if handled upstream
+    } else {
+      setAnchorEl(event.currentTarget);
+    }
+  };
+
+  const handleTimerClose = (duration) => {
+    setAnchorEl(null);
+    if (duration) {
+      onStartTimer(duration);
+    }
+  };
   const getDifficultyColor = (difficulty) => {
     const lower = difficulty?.toLowerCase();
     if (lower === 'easy') return { bgcolor: '#63A361', color: '#fff' };
@@ -39,23 +61,42 @@ const QuestionDisplay = ({ question, onNext }) => {
           <Typography variant="h4" component="h1" gutterBottom>
             {question.title}
           </Typography>
-          <Chip 
-            label={question.difficulty} 
-            sx={{ 
+          <Chip
+            label={question.difficulty}
+            sx={{
               fontWeight: 'bold',
               ...getDifficultyColor(question.difficulty)
             }}
           />
+          <Button
+            variant="outlined"
+            startIcon={<TimerIcon />}
+            onClick={handleTimerClick}
+            size="small"
+            sx={{ ml: 2, borderColor: isTimerActive ? 'primary.main' : 'grey.400' }}
+          >
+            {isTimerActive ? 'Timer Active' : 'Start Timer'}
+          </Button>
+          <Menu
+            anchorEl={anchorEl}
+            open={open}
+            onClose={() => handleTimerClose()}
+          >
+            <MenuItem onClick={() => handleTimerClose(15)}>15 Minutes</MenuItem>
+            <MenuItem onClick={() => handleTimerClose(30)}>30 Minutes</MenuItem>
+            <MenuItem onClick={() => handleTimerClose(45)}>45 Minutes</MenuItem>
+            <MenuItem onClick={() => handleTimerClose(60)}>1 Hour</MenuItem>
+          </Menu>
         </Box>
 
         <Box sx={{ mb: 3, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
           <Chip label={question.platform} variant="outlined" size="small" />
           <Chip label={`#${question.id}`} variant="outlined" size="small" />
           {question.preferredLanguage && (
-            <Chip 
-              label={question.preferredLanguage.toUpperCase()} 
-              color="primary" 
-              size="small" 
+            <Chip
+              label={question.preferredLanguage.toUpperCase()}
+              size="small"
+              sx={{ bgcolor: 'rgba(99,163,97,0.15)', color: 'text.primary', fontWeight: 600 }}
             />
           )}
           {question.platform && question.platform !== 'random' && (
@@ -91,14 +132,15 @@ const QuestionDisplay = ({ question, onNext }) => {
               Examples
             </Typography>
             {question.examples.map((example, index) => (
-              <Box 
-                key={index} 
-                sx={{ 
-                  bgcolor: 'grey.100', 
-                  p: 2, 
-                  borderRadius: 1, 
+              <Box
+                key={index}
+                sx={{
+                  bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'grey.100',
+                  p: 2,
+                  borderRadius: 2,
                   mb: 2,
-                  fontFamily: 'monospace'
+                  fontFamily: 'monospace',
+                  border: (theme) => theme.palette.mode === 'dark' ? '1px solid rgba(255,255,255,0.1)' : 'none'
                 }}
               >
                 <Typography variant="body2" gutterBottom>

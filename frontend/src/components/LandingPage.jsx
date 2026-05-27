@@ -90,7 +90,7 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
 
       <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 1 }}>
         {/* Hero Section */}
-        <Box sx={{ pt: 12, pb: 8, textAlign: 'center' }}>
+        <Box sx={{ pt: { xs: 7, md: 12 }, pb: { xs: 5, md: 8 }, textAlign: 'center' }}>
           <Chip
             label="🚀 AI-Powered Learning Platform"
             sx={{
@@ -103,7 +103,7 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
               py: 3,
             }}
           />
-          
+
           <Typography
             variant="h1"
             sx={{
@@ -138,6 +138,8 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
               mx: 'auto',
               lineHeight: 1.6,
               fontWeight: 400,
+              fontSize: { xs: '1rem', sm: '1.25rem' },
+              px: { xs: 1, sm: 0 },
             }}
           >
             Build problem-solving skills that last. Learn algorithms and data structures
@@ -200,15 +202,15 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
 
           {/* Stats */}
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={4}
+            direction="row"
+            spacing={{ xs: 2, sm: 4 }}
             justifyContent="center"
             sx={{
-              p: 3,
+              p: { xs: 2, sm: 3 },
               borderRadius: '20px',
               background: 'rgba(255, 255, 255, 0.3)',
               backdropFilter: 'blur(10px)',
-              maxWidth: '600px',
+              maxWidth: { xs: '100%', sm: '600px' },
               mx: 'auto',
             }}
           >
@@ -301,9 +303,9 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
         {/* CTA Section */}
         <Box
           sx={{
-            pb: 12,
+            pb: { xs: 6, md: 12 },
             textAlign: 'center',
-            p: 6,
+            p: { xs: 3, md: 6 },
             borderRadius: '30px',
             background: 'linear-gradient(135deg, rgba(99,163,97,0.2) 0%, rgba(255,197,15,0.2) 100%)',
             backdropFilter: 'blur(20px)',

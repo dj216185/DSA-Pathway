@@ -9,9 +9,9 @@ from services.llm_service import call_llm
 class LearningService:
     """Service to handle learning flow and concept exploration"""
     
-    def analyze_intuition(self, question: Dict[str, Any], intuition: str) -> Dict[str, Any]:
+    def analyze_intuition(self, question: Dict[str, Any], intuition: str, code: str = None) -> Dict[str, Any]:
         """
-        Analyze user's intuition and provide detailed feedback with code
+        Analyze user's intuition and code (if provided) and provide detailed feedback
         """
         language = question.get('preferredLanguage', 'python')
         language_display = {
@@ -33,12 +33,17 @@ Description: {question.get('description', '')}
 The student's intuition/approach:
 "{intuition}"
 
+The student's code attempt:
+```
+{code or "No code provided"}
+```
+
 Your task:
-1. Review their intuition - is it correct? What are the strengths and weaknesses?
+1. Review their intuition and code - are they correct? What are the strengths and weaknesses?
 2. Provide an optimal solution with well-commented code in {language_display}
 3. Break down the code into logical sections (e.g., initialization, main logic, edge cases)
 4. For each section, identify the key concepts/algorithms used
-5. Rate their intuition from 1-10 and provide constructive feedback
+5. Rate their intuition/code from 1-10 and provide constructive feedback
 
 Return a JSON object with this structure:
 {{
@@ -252,4 +257,85 @@ Return ONLY valid JSON, no additional text."""
                 "algorithms_used": [],
                 "edge_cases": [],
                 "improvements": []
+            }
+
+    def generate_system_design(self, topic: str) -> Dict[str, Any]:
+        """
+        Generate a complete System Design case study with Mermaid graphs.
+        """
+        prompt = f"""You are an expert Staff Software Engineer. Generate a complete system design case study for: "{topic}".
+
+Output a SINGLE valid JSON object (no markdown, no code fences, no explanation text before or after the JSON).
+
+Schema:
+{{
+    "id": "url-safe-id",
+    "title": "Descriptive title string",
+    "difficulty": "Medium",
+    "description": "2-3 sentences describing the core design challenges.",
+    "tags": ["Tag1", "Tag2", "Tag3"],
+    "architecture": [
+        {{
+            "id": "hld",
+            "name": "High-Level Design (HLD)",
+            "description": "Explanation of the overall system topology.",
+            "mermaid": "graph TD\\n    Client[Client App] -->|HTTPS| LB[Load Balancer]\\n    LB --> API[API Server]",
+            "explanations": {{
+                "LB": {{"title": "Load Balancer", "text": "Distributes incoming traffic across API server instances."}},
+                "API": {{"title": "API Server", "text": "Handles request routing and business logic."}},
+                "Client": {{"title": "Client App", "text": "Browser or mobile app initiating requests."}}
+            }}
+        }},
+        {{
+            "id": "lld-db",
+            "name": "Database Schema (LLD)",
+            "description": "Describes the data model and storage strategy.",
+            "mermaid": "erDiagram\\n    USER {{\\n        int id PK\\n        string email\\n    }}",
+            "explanations": {{
+                "USER": {{"title": "User Table", "text": "Stores user credentials and profile metadata."}}
+            }}
+        }}
+    ]
+}}
+
+RULES:
+1. The mermaid strings must be valid Mermaid.js syntax escaped for JSON (use \\n for newlines).
+2. Use ONLY ASCII node IDs in Mermaid (no spaces, no special characters — e.g. use LB not Load Balancer).
+3. Every node ID in the Mermaid chart must have a matching key in the explanations object.
+4. Include at least 2 architecture objects.
+5. Return ONLY the raw JSON object, nothing else."""
+
+        try:
+            response_text = call_llm(prompt, temperature=0.5, max_tokens=8000)
+            # Strip possible markdown fences from LLM output
+            response_text = response_text.strip()
+            if response_text.startswith('```'):
+                response_text = response_text.split('\n', 1)[-1]  # drop first line
+                if response_text.endswith('```'):
+                    response_text = response_text[:-3].strip()
+            
+            start = response_text.find('{')
+            end = response_text.rfind('}') + 1
+            if start >= 0 and end > start:
+                json_str = response_text[start:end]
+                try:
+                    result = json.loads(json_str)
+                    # Validate minimum structure
+                    if not result.get('architecture') or len(result['architecture']) == 0:
+                        raise ValueError("Architecture array is empty")
+                    return result
+                except (json.JSONDecodeError, ValueError) as e:
+                    print(f"Failed to parse LLM JSON: {e}\nRaw output:\n{json_str[:500]}")
+                    raise e
+            else:
+                raise Exception("No JSON object found in LLM response")
+        except Exception as e:
+            print(f"Error generating system design for '{topic}': {e}")
+            return {
+                "id": "error",
+                "title": f"Could not generate: {topic}",
+                "difficulty": "Hard",
+                "description": f"There was an error generating this design. Please try again. Error: {str(e)[:100]}",
+                "tags": ["Error"],
+                "architecture": []
             }

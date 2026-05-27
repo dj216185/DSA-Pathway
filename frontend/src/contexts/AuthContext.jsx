@@ -19,15 +19,23 @@ export const AuthProvider = ({ children }) => {
           const result = await verifyToken();
           if (result.success) {
             setUser(result.user);
+            // Update localStorage with fresh data from server
+            localStorage.setItem('user', JSON.stringify(result.user));
           } else {
             // Token invalid, clear storage
             localStorage.removeItem('token');
             localStorage.removeItem('user');
           }
         } catch (error) {
-          // Token verification failed
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
+          // Token verification failed - try to use saved user data if offline
+          console.error('Token verification failed:', error);
+          try {
+            const parsedUser = JSON.parse(savedUser);
+            setUser(parsedUser);
+          } catch {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+          }
         }
       }
       setLoading(false);
@@ -36,8 +44,13 @@ export const AuthProvider = ({ children }) => {
     checkAuth();
   }, []);
 
-  const login = (userData) => {
+  const login = (userData, token) => {
     setUser(userData);
+    // Always persist to localStorage on login
+    if (token) {
+      localStorage.setItem('token', token);
+    }
+    localStorage.setItem('user', JSON.stringify(userData));
   };
 
   const logout = () => {

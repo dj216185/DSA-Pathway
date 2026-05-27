@@ -51,12 +51,10 @@ const Signup = ({ onSignupSuccess, onSwitchToLogin }) => {
 
     try {
       const result = await signup(formData.username, formData.email, formData.password);
-      
+
       if (result.success) {
-        // Store token and user data
-        localStorage.setItem('token', result.token);
-        localStorage.setItem('user', JSON.stringify(result.user));
-        onSignupSuccess(result.user);
+        // Pass token and user data to auth context (context handles localStorage)
+        onSignupSuccess(result.user, result.token);
       } else {
         setError(result.message || 'Signup failed. Please try again.');
       }
