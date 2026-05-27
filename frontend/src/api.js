@@ -172,6 +172,13 @@ export const explainCode = async (code, lineRange, questionContext) => {
   return response.data;
 };
 
+export const generateSystemDesign = async (topic) => {
+  const response = await api.post('/api/learning/generate-system-design', {
+    topic,
+  });
+  return response.data;
+};
+
 // --- Session Caching ---
 
 export const saveLearningSession = async (questionId, question, session) => {
