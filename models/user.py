@@ -234,33 +234,62 @@ class User:
 
 
 class UserDatabase:
-    """MongoDB Atlas-backed user database"""
+    """MongoDB Atlas-backed user database with a local JSON file-based fallback"""
     
     def __init__(self):
         from pymongo import MongoClient
+        import json
         
         mongo_uri = os.getenv('MONGODB_URI')
         db_name = os.getenv('MONGODB_DB_NAME', 'dsa_pathway')
         
+        # Local JSON database configuration (fallback)
+        self.is_local = False
+        self.data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
+        os.makedirs(self.data_dir, exist_ok=True)
+        self.users_file = os.path.join(self.data_dir, 'local_users.json')
+        self.sessions_file = os.path.join(self.data_dir, 'local_sessions.json')
+        self.topics_file = os.path.join(self.data_dir, 'local_topics.json')
+        
         if not mongo_uri:
-            raise ValueError(
-                "MONGODB_URI environment variable is not set. "
-                "Please add it to your .env file."
-            )
-        
-        self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=10000, tlsCAFile=certifi.where())
-        self.db = self.client[db_name]
-        self.collection = self.db['users']
-        self.sessions_collection = self.db['learning_sessions']
-        self.topics_collection = self.db['topics']  # Global topics cache
-        
-        # Create unique indexes for fast lookups and data integrity
-        # Defer index creation - will retry on first actual DB operation
-        self._indexes_created = False
+            print("[DB] Warning: MONGODB_URI not found. Falling back to local file-based database.")
+            self.is_local = True
+            return
+            
+        try:
+            print("Connecting to MongoDB Atlas...")
+            self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=2000, tlsCAFile=certifi.where())
+            # Force server check
+            self.client.server_info()
+            self.db = self.client[db_name]
+            self.collection = self.db['users']
+            self.sessions_collection = self.db['learning_sessions']
+            self.topics_collection = self.db['topics']
+            self._indexes_created = False
+            print(f"[DB] Connected successfully to MongoDB Atlas database: {db_name}")
+        except Exception as e:
+            print(f"[DB] Warning: MongoDB Atlas connection failed ({e}). Falling back to local file-based database.")
+            self.is_local = True
+
+    def _read_file(self, filepath: str) -> list:
+        if not os.path.exists(filepath):
+            return []
+        try:
+            with open(filepath, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            return []
+
+    def _write_file(self, filepath: str, data: list):
+        try:
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2)
+        except Exception as e:
+            print(f"[DB Local] Failed to write file {filepath}: {e}")
     
     def _ensure_indexes(self):
         """Create indexes lazily on first use"""
-        if self._indexes_created:
+        if self.is_local or self._indexes_created:
             return
         try:
             self.collection.create_index('user_id', unique=True)
@@ -279,6 +308,15 @@ class UserDatabase:
     
     def create_user(self, user: User) -> bool:
         """Create a new user"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            if any(u['email'].lower() == user.email.lower() or u['username'].lower() == user.username.lower() or u['user_id'] == user.user_id for u in users):
+                return False
+            users.append(user.to_dict())
+            self._write_file(self.users_file, users)
+            print(f"[DB Local] User created successfully: {user.username} ({user.email})")
+            return True
+            
         try:
             self._ensure_indexes()
             self.collection.insert_one(user.to_dict())
@@ -290,6 +328,11 @@ class UserDatabase:
     
     def get_user_by_id(self, user_id: str) -> User:
         """Get user by ID"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            user_data = next((u for u in users if u['user_id'] == user_id), None)
+            return User.from_dict(user_data) if user_data else None
+            
         user_data = self.collection.find_one(
             {'user_id': user_id},
             {'_id': 0}
@@ -300,6 +343,11 @@ class UserDatabase:
     
     def get_user_by_email(self, email: str) -> User:
         """Get user by email"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            user_data = next((u for u in users if u['email'].lower() == email.lower()), None)
+            return User.from_dict(user_data) if user_data else None
+            
         user_data = self.collection.find_one(
             {'email': email},
             {'_id': 0}
@@ -310,6 +358,11 @@ class UserDatabase:
     
     def get_user_by_username(self, username: str) -> User:
         """Get user by username"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            user_data = next((u for u in users if u['username'].lower() == username.lower()), None)
+            return User.from_dict(user_data) if user_data else None
+            
         user_data = self.collection.find_one(
             {'username': username},
             {'_id': 0}
@@ -320,6 +373,17 @@ class UserDatabase:
     
     def update_user(self, user: User) -> bool:
         """Update existing user"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            for i, u in enumerate(users):
+                if u['user_id'] == user.user_id:
+                    users[i] = user.to_dict()
+                    self._write_file(self.users_file, users)
+                    print(f"[DB Local] User updated: {user.username}")
+                    return True
+            print(f"[DB Local] User update failed - not found: {user.user_id}")
+            return False
+            
         result = self.collection.update_one(
             {'user_id': user.user_id},
             {'$set': user.to_dict()}
@@ -333,6 +397,14 @@ class UserDatabase:
     
     def delete_user(self, user_id: str) -> bool:
         """Delete user"""
+        if self.is_local:
+            users = self._read_file(self.users_file)
+            new_users = [u for u in users if u['user_id'] != user_id]
+            if len(new_users) < len(users):
+                self._write_file(self.users_file, new_users)
+                return True
+            return False
+            
         result = self.collection.delete_one({'user_id': user_id})
         return result.deleted_count > 0
 
@@ -342,6 +414,27 @@ class UserDatabase:
                                question_data: Dict[str, Any], 
                                session_data: Dict[str, Any]) -> bool:
         """Save or update a learning session (AI response cache)"""
+        if self.is_local:
+            sessions = self._read_file(self.sessions_file)
+            doc = {
+                'user_id': user_id,
+                'question_id': question_id,
+                'question': question_data,
+                'session': session_data,
+                'created_at': datetime.now().isoformat(),
+                'updated_at': datetime.now().isoformat()
+            }
+            # Upsert
+            for i, s in enumerate(sessions):
+                if s['user_id'] == user_id and s['question_id'] == question_id:
+                    sessions[i] = doc
+                    break
+            else:
+                sessions.append(doc)
+            self._write_file(self.sessions_file, sessions)
+            print(f"[DB Local] Learning session saved for user {user_id}, question {question_id}")
+            return True
+            
         try:
             doc = {
                 'user_id': user_id,
@@ -351,7 +444,6 @@ class UserDatabase:
                 'created_at': datetime.now().isoformat(),
                 'updated_at': datetime.now().isoformat()
             }
-            # Upsert: insert if new, update if exists
             self.sessions_collection.update_one(
                 {'user_id': user_id, 'question_id': question_id},
                 {'$set': doc},
@@ -365,6 +457,10 @@ class UserDatabase:
     
     def get_learning_session(self, user_id: str, question_id: str) -> Dict[str, Any]:
         """Get a cached learning session for a specific question"""
+        if self.is_local:
+            sessions = self._read_file(self.sessions_file)
+            return next((s for s in sessions if s['user_id'] == user_id and s['question_id'] == question_id), None)
+            
         try:
             result = self.sessions_collection.find_one(
                 {'user_id': user_id, 'question_id': question_id},
@@ -377,6 +473,11 @@ class UserDatabase:
     
     def get_all_sessions_for_user(self, user_id: str) -> List[Dict[str, Any]]:
         """Get all cached learning sessions for a user"""
+        if self.is_local:
+            sessions = self._read_file(self.sessions_file)
+            user_sessions = [s for s in sessions if s['user_id'] == user_id]
+            return sorted(user_sessions, key=lambda x: x.get('updated_at', ''), reverse=True)
+            
         try:
             results = self.sessions_collection.find(
                 {'user_id': user_id},
@@ -391,6 +492,34 @@ class UserDatabase:
 
     def save_topic(self, concept: str, topic_data: Dict[str, Any], explored_by: str = None) -> bool:
         """Save or update a globally explored topic. Increments explore count."""
+        if self.is_local:
+            topics = self._read_file(self.topics_file)
+            now = datetime.now().isoformat()
+            for t in topics:
+                if t['concept'] == concept:
+                    t['data'] = topic_data
+                    t['updated_at'] = now
+                    t['explore_count'] = t.get('explore_count', 0) + 1
+                    if explored_by:
+                        explored_by_list = t.get('explored_by', [])
+                        if explored_by not in explored_by_list:
+                            explored_by_list.append(explored_by)
+                            t['explored_by'] = explored_by_list
+                    break
+            else:
+                t = {
+                    'concept': concept,
+                    'data': topic_data,
+                    'created_at': now,
+                    'updated_at': now,
+                    'explore_count': 1,
+                    'explored_by': [explored_by] if explored_by else []
+                }
+                topics.append(t)
+            self._write_file(self.topics_file, topics)
+            print(f"[DB Local] Topic saved/updated: {concept}")
+            return True
+            
         try:
             now = datetime.now().isoformat()
             update = {
@@ -402,7 +531,6 @@ class UserDatabase:
                 '$inc': {'explore_count': 1},
                 '$setOnInsert': {'created_at': now},
             }
-            # Track which users explored this topic
             if explored_by:
                 update['$addToSet'] = {'explored_by': explored_by}
 
@@ -419,6 +547,22 @@ class UserDatabase:
 
     def get_popular_topics(self, limit: int = 6) -> List[Dict[str, Any]]:
         """Get the most explored topics globally (sorted by explore count)"""
+        if self.is_local:
+            topics = self._read_file(self.topics_file)
+            popular = sorted(topics, key=lambda x: x.get('explore_count', 0), reverse=True)
+            result = []
+            for p in popular[:limit]:
+                result.append({
+                    'concept': p['concept'],
+                    'explore_count': p.get('explore_count', 0),
+                    'data': {
+                        'definition': p['data'].get('definition', ''),
+                        'when_to_use': p['data'].get('when_to_use', '')
+                    },
+                    'updated_at': p.get('updated_at')
+                })
+            return result
+            
         try:
             results = self.topics_collection.find(
                 {},
@@ -431,6 +575,23 @@ class UserDatabase:
 
     def get_user_topics(self, user_id: str, limit: int = 6) -> List[Dict[str, Any]]:
         """Get topics explored by a specific user"""
+        if self.is_local:
+            topics = self._read_file(self.topics_file)
+            user_topics = [t for t in topics if user_id in t.get('explored_by', [])]
+            recent = sorted(user_topics, key=lambda x: x.get('updated_at', ''), reverse=True)
+            result = []
+            for r in recent[:limit]:
+                result.append({
+                    'concept': r['concept'],
+                    'explore_count': r.get('explore_count', 0),
+                    'data': {
+                        'definition': r['data'].get('definition', ''),
+                        'when_to_use': r['data'].get('when_to_use', '')
+                    },
+                    'updated_at': r.get('updated_at')
+                })
+            return result
+            
         try:
             results = self.topics_collection.find(
                 {'explored_by': user_id},
@@ -443,6 +604,10 @@ class UserDatabase:
 
     def get_topic_by_concept(self, concept: str) -> Optional[Dict[str, Any]]:
         """Get a cached topic by concept name"""
+        if self.is_local:
+            topics = self._read_file(self.topics_file)
+            return next((t for t in topics if t['concept'] == concept), None)
+            
         try:
             result = self.topics_collection.find_one(
                 {'concept': concept},

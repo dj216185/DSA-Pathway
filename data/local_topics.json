@@ -1,0 +1,38 @@
+[
+  {
+    "concept": "Linked Lists",
+    "data": {
+      "concept": "Linked Lists",
+      "definition": "A linear data structure where elements, called nodes, are not stored in contiguous memory locations. Each node consists of two parts: the data and a reference (or pointer) to the next node in the sequence.",
+      "when_to_use": "Use linked lists when you need constant-time insertions or deletions at the beginning of the list, or when the total number of elements is unknown and dynamic memory allocation is preferred over fixed-size arrays.",
+      "explanation": "A linked list is a chain of nodes. The first node is called the 'Head'. If the list is empty, the Head is null. Each node stores its own value and the memory address of the following node. This structure allows the list to grow or shrink efficiently without needing to reallocate the entire structure in memory. However, to find an element, you must start at the head and follow the pointers sequentially, making random access impossible.",
+      "visual": "[ Head ] -> [ Data | Next ] -> [ Data | Next ] -> [ Data | None ]",
+      "code_example": "class Node:\n    def __init__(self, data):\n        self.data = data\n        self.next = None\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def insert_at_beginning(self, data):\n        new_node = Node(data)\n        new_node.next = self.head\n        self.head = new_node\n\n    def display(self):\n        current = self.head\n        while current:\n            print(current.data, end=' -> ')\n            current = current.next\n        print('None')",
+      "complexity": {
+        "time": "Access: O(n), Search: O(n), Insertion (at head): O(1), Deletion (at head): O(1)",
+        "space": "O(n) for storing n nodes"
+      },
+      "pitfalls": [
+        "Losing the head pointer, which results in losing access to the entire list (memory leak).",
+        "Dereferencing a null pointer by trying to access .next on a None object.",
+        "Infinite loops caused by accidentally creating a circular reference in a non-circular list."
+      ],
+      "tips": [
+        "Use a 'Dummy Node' at the start of the list to simplify edge cases like inserting into an empty list or deleting the head.",
+        "Draw out the pointer changes on paper before implementing insertion or deletion logic.",
+        "Always handle the case where the list is empty (head is None)."
+      ],
+      "related_concepts": [
+        "Doubly Linked Lists",
+        "Circular Linked Lists",
+        "Stacks and Queues",
+        "Skip Lists",
+        "Pointer Manipulation"
+      ]
+    },
+    "created_at": "2026-05-27T09:48:56.700058",
+    "updated_at": "2026-05-27T09:48:56.700058",
+    "explore_count": 1,
+    "explored_by": []
+  }
+]
