@@ -1,180 +1,108 @@
-# DSA-Pathway Deployment Guide
+# DSA-Pathway Split Deployment Guide 🚀
 
-## Render Deployment (Single Service)
+This project is configured for **Split Hosting**, which separates the Flask backend API from the React frontend SPA. This is the recommended architecture for performance, scalability, and ease of maintenance.
 
-This project is configured for single-service deployment on Render, where Flask serves both the API and the React frontend.
+---
 
-### Prerequisites
-- GitHub account with this repository
-- Render account (free tier available)
-- Perplexity API key
+## 🗺️ Architecture Overview
 
-### Deployment Steps
-
-1. **Push to GitHub**
-   ```bash
-   cd "C:\Users\deves\Desktop\Projects\Algorithms visulizer and concept builder\DSA-Pathway"
-   git add .
-   git commit -m "Prepare for Render deployment"
-   git push origin main
-   ```
-
-2. **Create Web Service on Render**
-   - Go to [Render Dashboard](https://dashboard.render.com/)
-   - Click "New +" → "Web Service"
-   - Connect your GitHub repository
-   - Select the `DSA-Pathway` repository
-
-3. **Configure Service**
-   - **Name**: `dsa-pathway` (or your preferred name)
-   - **Environment**: `Python`
-   - **Build Command**: `./build.sh`
-   - **Start Command**: `gunicorn app:app --bind 0.0.0.0:$PORT`
-   - **Instance Type**: Free (or paid for better performance)
-
-4. **Environment Variables**
-   Add the following environment variables in Render dashboard:
-   
-   | Key | Value |
-   |-----|-------|
-   | `FLASK_ENV` | `production` |
-   | `PERPLEXITY_API_KEY` | Your Perplexity API key |
-
-5. **Deploy**
-   - Click "Create Web Service"
-   - Render will automatically:
-     - Install Python dependencies
-     - Build the React frontend
-     - Start the Flask server with gunicorn
-   
-6. **Update Frontend API URL (After First Deploy)**
-   - Once deployed, note your Render URL (e.g., `https://dsa-pathway.onrender.com`)
-   - Update `frontend/.env`:
-     ```
-     VITE_API_URL=https://dsa-pathway.onrender.com
-     ```
-   - Commit and push:
-     ```bash
-     git add frontend/.env
-     git commit -m "Update API URL to production"
-     git push origin main
-     ```
-   - Render will automatically redeploy
-
-### How It Works
-
-1. **Build Process** (`build.sh`):
-   - Installs Python dependencies from `requirements.txt`
-   - Installs Node.js dependencies in `frontend/`
-   - Builds React app to `frontend/dist/`
-
-2. **Runtime**:
-   - Flask runs with gunicorn (production WSGI server)
-   - API endpoints: `/api/*`
-   - Static files: All other routes serve the React app
-
-3. **Architecture**:
-   ```
-   Render Web Service
-   └── Flask + Gunicorn
-       ├── API Routes (/api/*)
-       └── Static Files (React build from /frontend/dist)
-   ```
-
-### File Structure for Deployment
-
-```
-DSA-Pathway/
-├── app.py                 # Flask app (serves API + static files)
-├── requirements.txt       # Python dependencies
-├── build.sh              # Build script
-├── render.yaml           # Render configuration
-├── services/             # Backend services
-├── models/               # Data models
-├── data/                 # User data (JSON files)
-└── frontend/
-    ├── package.json      # Node dependencies
-    ├── src/              # React source
-    └── dist/             # Built React app (created during build)
+```mermaid
+graph TD
+    User([User Browser]) -->|React SPA | Frontend[Frontend Static Host <br/> Vercel / Netlify / Render Static]
+    User -->|API Requests /api/*| Backend[Backend Web Service <br/> Render / Railway]
+    Backend -->|Data Persistence| DB[(MongoDB Atlas)]
+    Backend -->|AI Evaluations| Perplexity[Perplexity AI API]
 ```
 
-### Important Files
+---
 
-- **render.yaml**: Render service configuration
-- **build.sh**: Combines Python and Node.js build steps
-- **app.py**: Configured to serve static files from `frontend/dist`
-- **requirements.txt**: Includes `gunicorn` for production
+## 🛠️ Prerequisites
 
-### Environment Variables Needed
+Before deploying, ensure you have:
+1. A **GitHub repository** containing this code.
+2. A **MongoDB Atlas** cluster connection string.
+3. A **Perplexity AI API Key** (from your [Perplexity Dashboard](https://www.perplexity.ai/settings/api)).
+4. A **JWT Secret Key** (any long random string used to sign user session tokens).
 
-1. **PERPLEXITY_API_KEY** (Required)
-   - Get from: https://www.perplexity.ai/settings/api
-   - Used for AI-powered code analysis
+---
 
-2. **FLASK_ENV** (Optional, defaults to production on Render)
-   - Set to `production` for production deployment
+## ⚡ Option A: One-Click Render Blueprint (Recommended)
 
-### Monitoring
+The repository includes a [render.yaml](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/render.yaml) blueprint that configures both the backend and frontend services on Render simultaneously.
 
-- **Logs**: Available in Render dashboard → Your service → Logs
-- **Metrics**: View CPU, memory usage in Render dashboard
-- **Health Check**: Endpoint at `/api/health`
+### Steps:
+1. Go to the [Render Dashboard](https://dashboard.render.com/).
+2. Click **New +** → **Blueprint**.
+3. Connect your GitHub repository.
+4. Render will read the `render.yaml` configuration and prompt you to fill in the required environment variables:
+   * **`PERPLEXITY_API_KEY`**: Your Perplexity API Key.
+   * **`MONGODB_URI`**: Your MongoDB connection string.
+   * **`JWT_SECRET`**: Your custom JWT secret.
+   * **`VITE_API_URL`**: Set this to the live URL of your deployed backend service (e.g., `https://dsa-pathway-api.onrender.com`).
+5. Click **Apply**. Render will automatically provision:
+   * A Python Web Service named `dsa-pathway-api`.
+   * A Static Site named `dsa-pathway-frontend`.
 
-### Troubleshooting
+---
 
-1. **Build fails**:
-   - Check build logs in Render
-   - Ensure `build.sh` has execute permissions (should be set in Git)
+## 📦 Option B: Manual Split Deployment
 
-2. **App won't start**:
-   - Verify `PERPLEXITY_API_KEY` is set
-   - Check start command: `gunicorn app:app --bind 0.0.0.0:$PORT`
+If you prefer to deploy the frontend and backend to different platforms (e.g., Backend on Render and Frontend on Vercel), follow these manual steps:
 
-3. **Frontend shows errors**:
-   - Ensure `frontend/.env` has correct API URL
-   - Check browser console for errors
+### 1. Deploy the Backend (Flask API)
+You can deploy the backend to **Render**, **Railway**, or **Heroku**.
 
-4. **API not responding**:
-   - Test health endpoint: `https://your-app.onrender.com/api/health`
-   - Check Render logs for errors
+* **Service Type**: Web Service (Python / Docker)
+* **Build Command**: `pip install -r requirements.txt`
+* **Start Command**: `gunicorn app:app --bind 0.0.0.0:$PORT`
+* **Environment Variables**:
+  * `FLASK_ENV=production`
+  * `PERPLEXITY_API_KEY=your_key_here`
+  * `MONGODB_URI=your_mongodb_uri`
+  * `MONGODB_DB_NAME=dsa_pathway`
+  * `JWT_SECRET=your_jwt_secret`
 
-### Free Tier Limitations
+*Note down your backend URL (e.g., `https://dsa-pathway-api.onrender.com`).*
 
-- **Cold starts**: App sleeps after 15 minutes of inactivity
-- **RAM**: 512MB limit
-- **Build time**: Slower builds
-- **Bandwidth**: 100GB/month
+---
 
-### Upgrading to Paid
+### 2. Deploy the Frontend (React Client)
+Deploy the `frontend` folder to **Vercel**, **Netlify**, or **Render Static Site**.
 
-For better performance:
-- No cold starts
-- More RAM/CPU
-- Faster builds
-- Custom domains
+* **Root Directory**: `frontend` (Ensure this is set if deploying to Vercel/Netlify)
+* **Build Command**: `npm run build`
+* **Publish/Output Directory**: `dist`
+* **Environment Variables**:
+  * `VITE_API_URL=https://your-backend-service-url.onrender.com` (Use the URL noted from the backend deployment)
 
-Cost: Starting at $7/month
+---
 
-### Local Testing Before Deploy
+## 🧪 Local Testing Before Deploying
 
-```bash
-# Install dependencies
-pip install -r requirements.txt
+You can run both services locally to ensure everything works before pushing to production:
 
-# Build frontend
+### 1. Run the MongoDB Connection Test
+```powershell
+python test_mongo_connection.py
+```
+
+### 2. Start the Backend API
+```powershell
+python app.py
+```
+*Backend will run on `http://localhost:5000`.*
+
+### 3. Start the Frontend
+```powershell
 cd frontend
 npm install
-npm run build
-cd ..
-
-# Test with gunicorn
-gunicorn app:app --bind 0.0.0.0:5000
-
-# Visit http://localhost:5000
+npm run dev
 ```
+*Frontend will run on `http://localhost:3000`.*
 
-### Support
+---
 
-- Render Docs: https://render.com/docs
-- Render Discord: https://discord.gg/render
-- GitHub Issues: Create an issue in your repository
+## 🐛 Troubleshooting
+
+* **CORS Errors**: The backend is configured to accept incoming requests from all origins (`*`) by default. If you need to restrict this in production, update the `CORS` initialization block in [app.py](file:///c:/Users/deves/Desktop/Projects/Algorithms%20visulizer%20and%20concept%20builder/DSA-Pathway/app.py).
+* **Missing Environment Variables**: If the backend fails to boot, inspect your service logs to ensure `MONGODB_URI` and `PERPLEXITY_API_KEY` are successfully loaded.
