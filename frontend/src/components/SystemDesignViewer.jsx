@@ -565,8 +565,8 @@ const SystemDesignViewer = ({ design, onBack }) => {
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const tips = INTERVIEW_TIPS[design.id] || DEFAULT_TIPS;
-    const tradeoffs = TRADE_OFFS[design.id] || DEFAULT_TRADEOFFS;
+    const tips = design.interview_tips || INTERVIEW_TIPS[design.id] || DEFAULT_TIPS;
+    const tradeoffs = design.tradeoffs || TRADE_OFFS[design.id] || DEFAULT_TRADEOFFS;
 
     return (
         <Box sx={{ width: '100%', maxWidth: '1300px', mx: 'auto', mt: { xs: 1, sm: 2 } }}>
@@ -829,7 +829,7 @@ const SystemDesignViewer = ({ design, onBack }) => {
                         {/* TAB 4 – Requirements */}
                         <Box sx={{ display: viewerTab === 4 ? 'block' : 'none', p: 3 }}>
                             {(() => {
-                                const reqs = getRequirements(design.id).functional.length > 1 ? getRequirements(design.id) : (EXTENDED_REQUIREMENTS[design.id] || getRequirements(design.id));
+                                const reqs = design.requirements || (getRequirements(design.id).functional.length > 1 ? getRequirements(design.id) : (EXTENDED_REQUIREMENTS[design.id] || getRequirements(design.id)));
                                 return (
                                     <>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2.5 }}>
@@ -884,7 +884,7 @@ const SystemDesignViewer = ({ design, onBack }) => {
                         {/* TAB 5 – Curveball Questions */}
                         <Box sx={{ display: viewerTab === 5 ? 'block' : 'none', p: 3 }}>
                             {(() => {
-                                const curveballs = getCurveballs(design.id).length > 1 ? getCurveballs(design.id) : (EXTENDED_CURVEBALLS[design.id] || getCurveballs(design.id));
+                                const curveballs = design.curveballs || (getCurveballs(design.id).length > 1 ? getCurveballs(design.id) : (EXTENDED_CURVEBALLS[design.id] || getCurveballs(design.id)));
                                 return (
                                     <>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2.5 }}>
@@ -905,7 +905,7 @@ const SystemDesignViewer = ({ design, onBack }) => {
                         {/* TAB 6 – Costs */}
                         <Box sx={{ display: viewerTab === 6 ? 'block' : 'none', p: 3 }}>
                             {(() => {
-                                const costs = getCostData(design.id).length > 0 ? getCostData(design.id) : (EXTENDED_COSTS[design.id] || []);
+                                const costs = design.costs || (getCostData(design.id).length > 0 ? getCostData(design.id) : (EXTENDED_COSTS[design.id] || []));
                                 if (costs.length === 0) return (
                                     <Box sx={{ textAlign: 'center', py: 4, opacity: 0.5 }}>
                                         <Typography variant="body1" color="text.secondary">Cost data for this design coming soon.</Typography>

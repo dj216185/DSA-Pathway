@@ -14,9 +14,9 @@ const BottleneckExplorer = ({ design, darkMode }) => {
     const [activeScenario, setActiveScenario] = useState(null);
     const [revealedSections, setRevealedSections] = useState({});
 
-    const scenarios = getBottleneckScenarios(design.id).length > 0
+    const scenarios = design.bottlenecks || (getBottleneckScenarios(design.id).length > 0
         ? getBottleneckScenarios(design.id)
-        : (EXTENDED_BOTTLENECK_SCENARIOS[design.id] || []);
+        : (EXTENDED_BOTTLENECK_SCENARIOS[design.id] || []));
 
     if (scenarios.length === 0) {
         return (

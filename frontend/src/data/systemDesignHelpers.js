@@ -481,3 +481,220 @@ export const getBottleneckScenarios = (designId) => BOTTLENECK_SCENARIOS[designI
 export const getCostData = (designId) => COST_DATA[designId] || [];
 export const getScalingSteps = (designId) => SCALING_STEPS[designId] || [];
 export const getInterviewStages = (designId) => INTERVIEW_STAGES[designId] || [];
+
+export const PLAYGROUND_LEVELS = {
+    'url-shortener': [
+        {
+            level: 1,
+            title: "Level 1: Single Server",
+            description: "Establish a basic setup. Connect the Client directly to the Single Server, which reads and writes to a SQLite DB.",
+            components: ["Client", "Single Server", "SQLite DB"],
+            required_connections: [
+                { from: "Client", to: "Single Server" },
+                { from: "Single Server", to: "SQLite DB" }
+            ]
+        },
+        {
+            level: 2,
+            title: "Level 2: Separate Database",
+            description: "Decouple the application layer from storage. Connect Client to the App Server, and App Server to PostgreSQL.",
+            components: ["Client", "App Server", "PostgreSQL"],
+            required_connections: [
+                { from: "Client", to: "App Server" },
+                { from: "App Server", to: "PostgreSQL" }
+            ]
+        },
+        {
+            level: 3,
+            title: "Level 3: Add Caching",
+            description: "Add a Redis Cache to absorb read traffic. Connect Client to App Server, and link App Server to both Redis Cache and PostgreSQL.",
+            components: ["Client", "App Server", "Redis Cache", "PostgreSQL"],
+            required_connections: [
+                { from: "Client", to: "App Server" },
+                { from: "App Server", to: "Redis Cache" },
+                { from: "App Server", to: "PostgreSQL" }
+            ]
+        },
+        {
+            level: 4,
+            title: "Level 4: High Availability & Replication (Tough)",
+            description: "Add a Load Balancer to distribute traffic between App Server 1 and App Server 2. Replicate PostgreSQL to Read Replica. Redis Cache remains.",
+            components: ["Client", "Load Balancer", "App Server 1", "App Server 2", "Redis Cache", "Primary DB", "Read Replica"],
+            required_connections: [
+                { from: "Client", to: "Load Balancer" },
+                { from: "Load Balancer", to: "App Server 1" },
+                { from: "Load Balancer", to: "App Server 2" },
+                { from: "App Server 1", to: "Redis Cache" },
+                { from: "App Server 2", to: "Redis Cache" },
+                { from: "App Server 1", to: "Primary DB" },
+                { from: "App Server 2", to: "Primary DB" },
+                { from: "Primary DB", to: "Read Replica" }
+            ]
+        },
+        {
+            level: 5,
+            title: "Level 5: Global Scale with CDN & Key Generation (Very Tough)",
+            description: "Scale globally and pre-generate keys. Connect Client to DNS Router. Link DNS Router to CDN Edge (for assets) and Load Balancer (for shortening). Connect Load Balancer to App Server. Connect App Server to Redis Cache, Primary DB, and Key Gen Service.",
+            components: ["Client", "DNS Router", "CDN Edge", "Load Balancer", "App Server 1", "App Server 2", "Redis Cache", "Primary DB", "Read Replica", "Key Gen Service"],
+            required_connections: [
+                { from: "Client", to: "DNS Router" },
+                { from: "DNS Router", to: "CDN Edge" },
+                { from: "DNS Router", to: "Load Balancer" },
+                { from: "Load Balancer", to: "App Server 1" },
+                { from: "Load Balancer", to: "App Server 2" },
+                { from: "App Server 1", to: "Redis Cache" },
+                { from: "App Server 2", to: "Redis Cache" },
+                { from: "App Server 1", to: "Key Gen Service" },
+                { from: "App Server 2", to: "Key Gen Service" },
+                { from: "App Server 1", to: "Primary DB" },
+                { from: "App Server 2", to: "Primary DB" },
+                { from: "Primary DB", to: "Read Replica" }
+            ]
+        }
+    ],
+    'chat-system': [
+        {
+            level: 1,
+            title: "Level 1: Single Server Polling",
+            description: "Establish HTTP polling. Connect Client A and Client B to a Single Server, which stores messages in a SQLite DB.",
+            components: ["Client A", "Client B", "Single Server", "SQLite DB"],
+            required_connections: [
+                { from: "Client A", to: "Single Server" },
+                { from: "Client B", to: "Single Server" },
+                { from: "Single Server", to: "SQLite DB" }
+            ]
+        },
+        {
+            level: 2,
+            title: "Level 2: Real-time WebSockets",
+            description: "Enable persistent WebSockets. Establish bi-directional connections from both Client A and Client B to the Chat Server, and link Chat Server to PostgreSQL.",
+            components: ["Client A", "Client B", "Chat Server", "PostgreSQL"],
+            required_connections: [
+                { from: "Client A", to: "Chat Server" },
+                { from: "Client B", to: "Chat Server" },
+                { from: "Chat Server", to: "PostgreSQL" }
+            ]
+        },
+        {
+            level: 3,
+            title: "Level 3: Message Broker Routing",
+            description: "Scale to multiple servers. Connect Client A to Chat Server 1 and Client B to Chat Server 2. Link both chat servers to Redis Pub/Sub to route messages between them, and link both to a shared PostgreSQL DB.",
+            components: ["Client A", "Client B", "Chat Server 1", "Chat Server 2", "Redis Pub/Sub", "PostgreSQL DB"],
+            required_connections: [
+                { from: "Client A", to: "Chat Server 1" },
+                { from: "Client B", to: "Chat Server 2" },
+                { from: "Chat Server 1", to: "Redis Pub/Sub" },
+                { from: "Chat Server 2", to: "Redis Pub/Sub" },
+                { from: "Chat Server 1", to: "PostgreSQL DB" },
+                { from: "Chat Server 2", to: "PostgreSQL DB" }
+            ]
+        },
+        {
+            level: 4,
+            title: "Level 4: High Availability with Event Bus & Cassandra (Tough)",
+            description: "Handle massive message streams. Connect Client A to Chat Server 1 and Client B to Chat Server 2. Link both servers to a Kafka Broker, which writes asynchronously to Cassandra DB. Link both servers to Presence Service.",
+            components: ["Client A", "Client B", "Chat Server 1", "Chat Server 2", "Kafka Broker", "Cassandra DB", "Presence Service"],
+            required_connections: [
+                { from: "Client A", to: "Chat Server 1" },
+                { from: "Client B", to: "Chat Server 2" },
+                { from: "Chat Server 1", to: "Kafka Broker" },
+                { from: "Chat Server 2", to: "Kafka Broker" },
+                { from: "Kafka Broker", to: "Cassandra DB" },
+                { from: "Chat Server 1", to: "Presence Service" },
+                { from: "Chat Server 2", to: "Presence Service" }
+            ]
+        },
+        {
+            level: 5,
+            title: "Level 5: Global Deployment with Multi-Region Failover (Very Tough)",
+            description: "Deploy globally. Connect Client A & B to Geo-DNS. Geo-DNS routes Client A to Region A Gateway, and Client B to Region B Gateway. Connect Region A Gateway to WS Region A, and Region B Gateway to WS Region B. Connect WS Region A to DB Region A, and WS Region B to DB Region B. Establish a bidirectional Sync Connection between DB Region A and DB Region B.",
+            components: ["Client A", "Client B", "Geo-DNS", "Region A Gateway", "Region B Gateway", "WS Region A", "WS Region B", "DB Region A", "DB Region B"],
+            required_connections: [
+                { from: "Client A", to: "Geo-DNS" },
+                { from: "Client B", to: "Geo-DNS" },
+                { from: "Geo-DNS", to: "Region A Gateway" },
+                { from: "Geo-DNS", to: "Region B Gateway" },
+                { from: "Region A Gateway", to: "WS Region A" },
+                { from: "Region B Gateway", to: "WS Region B" },
+                { from: "WS Region A", to: "DB Region A" },
+                { from: "WS Region B", to: "DB Region B" },
+                { from: "DB Region A", to: "DB Region B" },
+                { from: "DB Region B", to: "DB Region A" }
+            ]
+        }
+    ],
+    'netflix-streaming': [
+        {
+            level: 1,
+            title: "Level 1: Simple File Server",
+            description: "Serve videos from a local disk. Connect the Client to the Web Server, which reads from the Local Disk.",
+            components: ["Client", "Web Server", "Local Disk"],
+            required_connections: [
+                { from: "Client", to: "Web Server" },
+                { from: "Web Server", to: "Local Disk" }
+            ]
+        },
+        {
+            level: 2,
+            title: "Level 2: S3 Storage + Transcoding",
+            description: "Move files to S3 blob storage and add transcoding. Connect Client to API Server. Link API Server to AWS S3. Connect Upload service to Transcoder, and Transcoder to AWS S3.",
+            components: ["Client", "API Server", "Upload Service", "Transcoder", "AWS S3"],
+            required_connections: [
+                { from: "Client", to: "API Server" },
+                { from: "API Server", to: "AWS S3" },
+                { from: "Upload Service", to: "Transcoder" },
+                { from: "Transcoder", to: "AWS S3" }
+            ]
+        },
+        {
+            level: 3,
+            title: "Level 3: CDN + Metadata Cache",
+            description: "Add CDN for fast streaming and cache metadata. Connect Client to CDN for video streams, and Client to API Server for browsing. Link CDN to AWS S3. Link API Server to Redis Cache and PostgreSQL.",
+            components: ["Client", "CDN Edge", "API Server", "AWS S3", "Redis Cache", "PostgreSQL DB"],
+            required_connections: [
+                { from: "Client", to: "CDN Edge" },
+                { from: "CDN Edge", to: "AWS S3" },
+                { from: "Client", to: "API Server" },
+                { from: "API Server", to: "Redis Cache" },
+                { from: "API Server", to: "PostgreSQL DB" }
+            ]
+        },
+        {
+            level: 4,
+            title: "Level 4: Resilient Control Plane & Playback Queue (Tough)",
+            description: "Build control microservices. Connect Client to API Gateway. Route API Gateway to Recommendation, Auth, and Metadata Services. Connect Metadata Service to Cassandra DB. Connect Client to CDN Edge for streaming, and CDN Edge to Kafka Queue for metrics.",
+            components: ["Client", "API Gateway", "Auth Service", "Metadata Service", "Cassandra DB", "Recommendation Service", "CDN Edge", "Kafka Queue"],
+            required_connections: [
+                { from: "Client", to: "API Gateway" },
+                { from: "API Gateway", to: "Auth Service" },
+                { from: "API Gateway", to: "Metadata Service" },
+                { from: "API Gateway", to: "Recommendation Service" },
+                { from: "Metadata Service", to: "Cassandra DB" },
+                { from: "Client", to: "CDN Edge" },
+                { from: "CDN Edge", to: "Kafka Queue" }
+            ]
+        },
+        {
+            level: 5,
+            title: "Level 5: Global Edge Streaming & Geo-Redundancy (Very Tough)",
+            description: "Implement Open Connect ISP nodes. Connect Client to Geo-DNS. Route Geo-DNS to ISP Edge OCA (for hit) and Cloud Load Balancer (for miss). Connect Load Balancer to Web Server Region A & B. Connect Web Servers to AWS S3 and Cassandra Global DB. Connect ISP Edge OCA to AWS S3. Primary S3 replicates to Backup S3.",
+            components: ["Client", "Geo-DNS", "ISP Edge OCA", "Cloud Load Balancer", "Web Server Region A", "Web Server Region B", "Cassandra Global DB", "AWS S3", "Backup S3"],
+            required_connections: [
+                { from: "Client", to: "Geo-DNS" },
+                { from: "Geo-DNS", to: "ISP Edge OCA" },
+                { from: "Geo-DNS", to: "Cloud Load Balancer" },
+                { from: "Cloud Load Balancer", to: "Web Server Region A" },
+                { from: "Cloud Load Balancer", to: "Web Server Region B" },
+                { from: "Web Server Region A", to: "Cassandra Global DB" },
+                { from: "Web Server Region B", to: "Cassandra Global DB" },
+                { from: "Web Server Region A", to: "AWS S3" },
+                { from: "Web Server Region B", to: "AWS S3" },
+                { from: "ISP Edge OCA", to: "AWS S3" },
+                { from: "AWS S3", to: "Backup S3" }
+            ]
+        }
+    ]
+};
+
+export const getPlaygroundLevels = (designId) => PLAYGROUND_LEVELS[designId] || [];
+

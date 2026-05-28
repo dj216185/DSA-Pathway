@@ -17,14 +17,14 @@ import { EXTENDED_INTERVIEW_STAGES } from '../data/systemDesignHelpersExtended';
 import { SCORING_CATEGORIES } from '../data/systemDesignHelpers';
 
 const InterviewSimulator = ({ design, darkMode, onComplete }) => {
-    const designStages = getInterviewStages(design.id).length > 0
+    const designStages = design.interview_stages || (getInterviewStages(design.id).length > 0
         ? getInterviewStages(design.id)
         : (EXTENDED_INTERVIEW_STAGES[design.id] || [
             { stage: 'Requirements', time: 120, question: `What are the core requirements for ${design.title}?`, hints: ['Functional requirements', 'Non-functional requirements', 'Scale expectations'] },
             { stage: 'High-Level Design', time: 180, question: 'Draw the high-level system architecture.', hints: ['Client → LB → Services', 'Database choice', 'Caching strategy'] },
             { stage: 'Deep Dive', time: 150, question: 'Pick a component and go deep.', hints: ['Data model', 'API design', 'Algorithm choice'] },
             { stage: 'Bottlenecks', time: 120, question: 'What are the main bottlenecks?', hints: ['Single points of failure', 'Scaling limits', 'Latency hotspots'] },
-        ]);
+        ]));
 
     const [currentStage, setCurrentStage] = useState(-1); // -1 = not started
     const [timeLeft, setTimeLeft] = useState(0);
