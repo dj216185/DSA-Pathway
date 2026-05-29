@@ -59,8 +59,26 @@ def token_required(f):
 
 @app.route('/api/health', methods=['GET'])
 def health_check():
-    """Health check endpoint"""
-    return jsonify({"status": "healthy", "message": "DSA-Pathway is running"}), 200
+    """Health check endpoint — also reports database connection status"""
+    db = auth_service.db
+    if db.is_local:
+        db_status = "local_fallback"
+        db_message = "Using ephemeral local JSON storage — data will be lost on restart. Fix: set MONGODB_URI and whitelist 0.0.0.0/0 in Atlas Network Access."
+    else:
+        try:
+            db.client.server_info()
+            db_status = "mongodb_connected"
+            db_message = "Connected to MongoDB Atlas"
+        except Exception as e:
+            db_status = "mongodb_error"
+            db_message = str(e)
+
+    return jsonify({
+        "status": "healthy",
+        "message": "DSA-Pathway is running",
+        "database": db_status,
+        "database_message": db_message,
+    }), 200
 
 
 @app.route('/api/auth/signup', methods=['POST'])

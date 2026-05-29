@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 import json
 import os
+import time
 import certifi
 
 class User:
@@ -235,14 +236,17 @@ class User:
 
 class UserDatabase:
     """MongoDB Atlas-backed user database with a local JSON file-based fallback"""
-    
+
+    _MAX_RETRIES = 3
+    _RETRY_DELAY_SECONDS = 4
+
     def __init__(self):
         from pymongo import MongoClient
         import json
-        
+
         mongo_uri = os.getenv('MONGODB_URI')
         db_name = os.getenv('MONGODB_DB_NAME', 'dsa_pathway')
-        
+
         # Local JSON database configuration (fallback)
         self.is_local = False
         self.data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
@@ -250,26 +254,52 @@ class UserDatabase:
         self.users_file = os.path.join(self.data_dir, 'local_users.json')
         self.sessions_file = os.path.join(self.data_dir, 'local_sessions.json')
         self.topics_file = os.path.join(self.data_dir, 'local_topics.json')
-        
+
         if not mongo_uri:
-            print("[DB] Warning: MONGODB_URI not found. Falling back to local file-based database.")
+            print("[DB] Warning: MONGODB_URI not set. Falling back to local file-based database.")
             self.is_local = True
             return
-            
-        try:
-            print("Connecting to MongoDB Atlas...")
-            self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=10000, tlsCAFile=certifi.where())
-            # Force server check
-            self.client.server_info()
-            self.db = self.client[db_name]
-            self.collection = self.db['users']
-            self.sessions_collection = self.db['learning_sessions']
-            self.topics_collection = self.db['topics']
-            self._indexes_created = False
-            print(f"[DB] Connected successfully to MongoDB Atlas database: {db_name}")
-        except Exception as e:
-            print(f"[DB] Warning: MongoDB Atlas connection failed ({e}). Falling back to local file-based database.")
-            self.is_local = True
+
+        is_production = os.getenv('FLASK_ENV') == 'production' or os.getenv('STRICT_DB') == 'true'
+        last_error = None
+
+        for attempt in range(1, self._MAX_RETRIES + 1):
+            try:
+                print(f"[DB] Connecting to MongoDB Atlas (attempt {attempt}/{self._MAX_RETRIES})...")
+                self.client = MongoClient(
+                    mongo_uri,
+                    serverSelectionTimeoutMS=30000,
+                    connectTimeoutMS=20000,
+                    socketTimeoutMS=30000,
+                    retryWrites=True,
+                    retryReads=True,
+                    tlsCAFile=certifi.where(),
+                )
+                # Force a real server round-trip to confirm the connection
+                self.client.server_info()
+                self.db = self.client[db_name]
+                self.collection = self.db['users']
+                self.sessions_collection = self.db['learning_sessions']
+                self.topics_collection = self.db['topics']
+                self._indexes_created = False
+                print(f"[DB] Connected successfully to MongoDB Atlas: {db_name}")
+                return
+            except Exception as e:
+                last_error = e
+                print(f"[DB] Attempt {attempt} failed: {e}")
+                if attempt < self._MAX_RETRIES:
+                    print(f"[DB] Retrying in {self._RETRY_DELAY_SECONDS}s...")
+                    time.sleep(self._RETRY_DELAY_SECONDS)
+
+        # All attempts exhausted
+        print(f"[DB] ERROR: Could not connect to MongoDB Atlas after {self._MAX_RETRIES} attempts.")
+        print("[DB] >>> FIX: Go to MongoDB Atlas → Network Access → Add IP Address → Allow from Anywhere (0.0.0.0/0)")
+        print("[DB] >>> Render uses dynamic outbound IPs — static whitelisting will not work.")
+        if is_production:
+            print("[DB] CRITICAL: Strict database mode active. Crashing to prevent data loss on ephemeral storage.")
+            raise last_error
+        print("[DB] Warning: Falling back to local file-based database (data will be lost on restart).")
+        self.is_local = True
 
     def _read_file(self, filepath: str) -> list:
         if not os.path.exists(filepath):
