@@ -523,259 +523,83 @@ Return ONLY valid JSON."""
                 "options": broadness.get("options", [])
             }
 
-        prompt = f"""You are an expert Staff Software Engineer. Generate a complete system design case study for: "{topic}".
+        prompt = f"""You are an expert Staff Software Engineer. Generate a system design case study for: "{topic}".
 
-Output a SINGLE valid JSON object (no markdown, no code fences, no explanation text before or after the JSON).
+Return ONLY a raw JSON object — no markdown, no code fences, no text outside the JSON.
 
-Schema:
 {{
-    "id": "url-safe-id",
-    "title": "Descriptive title string",
+    "id": "url-safe-kebab-id",
+    "title": "Descriptive Title",
     "difficulty": "Medium",
-    "description": "2-3 sentences describing the core design challenges.",
+    "description": "2-3 sentences on the core design challenges.",
     "tags": ["Tag1", "Tag2", "Tag3"],
     "architecture": [
         {{
             "id": "hld",
-            "name": "High-Level Design (HLD)",
-            "description": "Explanation of the overall system topology.",
-            "mermaid": "graph TD\\n    Client[Client App] -->|HTTPS| LB[Load Balancer]\\n    LB --> API[API Server]",
+            "name": "High-Level Design",
+            "description": "Overall system topology explanation.",
+            "mermaid": "graph TD\\n    Client -->|HTTPS| LB[Load Balancer]\\n    LB --> API[API Server]\\n    API --> DB[(Database)]",
             "explanations": {{
-                "LB": {{"title": "Load Balancer", "text": "Distributes incoming traffic across API server instances."}},
-                "API": {{"title": "API Server", "text": "Handles request routing and business logic."}},
-                "Client": {{"title": "Client App", "text": "Browser or mobile app initiating requests."}}
+                "LB": {{"title": "Load Balancer", "text": "Distributes traffic across API servers."}},
+                "API": {{"title": "API Server", "text": "Handles routing and business logic."}},
+                "DB": {{"title": "Database", "text": "Persists application data."}},
+                "Client": {{"title": "Client", "text": "Browser or mobile app."}}
             }}
         }},
         {{
-            "id": "lld-db",
-            "name": "Database Schema (LLD)",
-            "description": "Describes the data model and storage strategy.",
-            "mermaid": "erDiagram\\n    USER {{\\n        int id PK\\n        string email\\n    }}",
+            "id": "lld",
+            "name": "Data Model",
+            "description": "Key entities and their relationships.",
+            "mermaid": "erDiagram\\n    USER {{\\n        string id PK\\n        string email\\n    }}\\n    USER ||--o{{ SESSION : has",
             "explanations": {{
-                "USER": {{"title": "User Table", "text": "Stores user credentials and profile metadata."}}
+                "USER": {{"title": "User", "text": "Core user entity."}},
+                "SESSION": {{"title": "Session", "text": "Active user session."}}
             }}
         }}
     ],
     "requirements": {{
-        "functional": [
-            "Functional requirement 1 tailored to the topic",
-            "Functional requirement 2 tailored to the topic",
-            "Functional requirement 3 tailored to the topic",
-            "Functional requirement 4 tailored to the topic"
-        ],
-        "nonFunctional": [
-            "Non-functional requirement 1 tailored to the topic (availability, SLA, etc.)",
-            "Non-functional requirement 2 tailored to the topic (latency bounds, etc.)",
-            "Non-functional requirement 3 tailored to the topic (data consistency model, etc.)"
-        ],
+        "functional": ["FR1 specific to {topic}", "FR2 specific to {topic}", "FR3 specific to {topic}"],
+        "nonFunctional": ["NFR1 (availability/SLA)", "NFR2 (latency)", "NFR3 (consistency model)"],
         "scale": {{
-            "reads": "Estimated read throughput / redirects / hits per day or month",
-            "writes": "Estimated write throughput / creates per day or month",
-            "ratio": "Read-to-write ratio (e.g., 100:1 read-heavy)",
-            "storage": "Estimated storage growth over 5 years",
-            "bandwidth": "Estimated incoming/outgoing bandwidth requirements"
+            "reads": "X reads/day",
+            "writes": "Y writes/day",
+            "ratio": "N:1 read-heavy",
+            "storage": "Z GB over 5 years",
+            "bandwidth": "W MB/s"
         }}
     }},
     "curveballs": [
-        {{
-            "q": "Real interview curveball question 1 specifically relevant to this architecture's trade-offs",
-            "hint": "Engineering-focused hint for solving curveball question 1"
-        }},
-        {{
-            "q": "Real interview curveball question 2 specifically relevant to this architecture's trade-offs",
-            "hint": "Engineering-focused hint for solving curveball question 2"
-        }},
-        {{
-            "q": "Real interview curveball question 3 specifically relevant to this architecture's trade-offs",
-            "hint": "Engineering-focused hint for solving curveball question 3"
-        }}
+        {{"q": "Curveball 1 specific to {topic}", "hint": "Hint 1"}},
+        {{"q": "Curveball 2 specific to {topic}", "hint": "Hint 2"}},
+        {{"q": "Curveball 3 specific to {topic}", "hint": "Hint 3"}}
     ],
     "costs": [
-        {{
-            "component": "Infrastructure component name (e.g. Redis Cache cluster)",
-            "spec": "Technical specifications matching scale needs (e.g. 3 nodes, cache size)",
-            "monthly": "$1,200",
-            "note": "Pricing explanation based on standard cloud costs (AWS/GCP)"
-        }},
-        {{
-            "component": "Infrastructure component name (e.g. Database instances)",
-            "spec": "Technical specs (e.g. Primary + Replicas)",
-            "monthly": "$2,400",
-            "note": "Pricing details"
-        }},
-        {{
-            "component": "Total Estimated",
-            "spec": "Production setup total",
-            "monthly": "$3,600/mo",
-            "note": "Overall estimate"
-        }}
+        {{"component": "Component 1", "spec": "Spec", "monthly": "$X", "note": "Note"}},
+        {{"component": "Component 2", "spec": "Spec", "monthly": "$Y", "note": "Note"}},
+        {{"component": "Total", "spec": "All services", "monthly": "$Z/mo", "note": "Estimate"}}
     ],
     "bottlenecks": [
-        {{
-            "id": "traffic-spike",
-            "label": "🔥 10x Traffic Spike",
-            "icon": "🔥",
-            "description": "Topic-specific explanation of what happens during a sudden 10x traffic spike.",
-            "whatFails": "Details of which components (e.g. database connections, rate limit buffers) fail first.",
-            "why": "The root architectural explanation of why this failure occurs.",
-            "mitigation": "Engineering mitigation strategy (e.g. autoscaling, circuit breakers, cache replication)."
-        }},
-        {{
-            "id": "redis-down",
-            "label": "💀 Cache Cluster Down",
-            "icon": "💀",
-            "description": "Topic-specific failure of the caching layer.",
-            "whatFails": "Cascading effect on database or origin servers.",
-            "why": "Why this happens (e.g., read storm hitting the database).",
-            "mitigation": "Mitigation (e.g. cache pre-warming, Sentinel auto-failover, fallback to local memory cache)."
-        }},
-        {{
-            "id": "db-failure",
-            "label": "🗄️ Primary DB Crash",
-            "icon": "🗄️",
-            "description": "Topic-specific failure of the database.",
-            "whatFails": "What parts of the system are affected (writes disabled, reads from cache still working).",
-            "why": "Single point of failure or replication lag issue.",
-            "mitigation": "Mitigation (e.g., failover replica promotion, write queuing using Kafka)."
-        }}
+        {{"id": "traffic-spike", "label": "🔥 10x Traffic Spike", "icon": "🔥", "description": "What happens", "whatFails": "What fails first", "why": "Root cause", "mitigation": "Fix"}},
+        {{"id": "cache-down", "label": "💀 Cache Down", "icon": "💀", "description": "What happens", "whatFails": "What fails", "why": "Root cause", "mitigation": "Fix"}},
+        {{"id": "db-fail", "label": "🗄️ DB Crash", "icon": "🗄️", "description": "What happens", "whatFails": "What fails", "why": "Root cause", "mitigation": "Fix"}}
     ],
-    "interview_tips": [
-        "💬 Tip 1 starting with emoji and relevant to this specific system design",
-        "⚡ Tip 2 starting with emoji and relevant to this specific system design",
-        "🔀 Tip 3 starting with emoji and relevant to this specific system design",
-        "⚖️ Tip 4 starting with emoji and relevant to this specific system design"
-    ],
+    "interview_tips": ["💬 Tip 1", "⚡ Tip 2", "🔀 Tip 3", "⚖️ Tip 4"],
     "tradeoffs": [
-        {{
-            "option": "Architecture Choice 1 (e.g., PostgreSQL vs Cassandra)",
-            "pro": "Pro of Choice 1 for this system",
-            "con": "Con of Choice 1 for this system"
-        }},
-        {{
-            "option": "Architecture Choice 2 (e.g., Push vs Pull client updates)",
-            "pro": "Pro of Choice 2 for this system",
-            "con": "Con of Choice 2 for this system"
-        }},
-        {{
-            "option": "Architecture Choice 3 (e.g., Consistent Hashing vs Range Partitioning)",
-            "pro": "Pro of Choice 3 for this system",
-            "con": "Con of Choice 3 for this system"
-        }}
-    ],
-    "interview_stages": [
-        {{
-            "stage": "Requirements",
-            "time": 120,
-            "question": "Ask a question about functional/non-functional requirements for this specific system.",
-            "hints": ["Hint 1", "Hint 2", "Hint 3"]
-        }},
-        {{
-            "stage": "Scale Estimation",
-            "time": 90,
-            "question": "Ask user to estimate the bandwidth, storage, or memory footprint.",
-            "hints": ["Estimation hint 1", "Estimation hint 2"]
-        }},
-        {{
-            "stage": "High-Level Design",
-            "time": 180,
-            "question": "Ask user to design the core component interaction for this system.",
-            "hints": ["HLD hint 1", "HLD hint 2"]
-        }},
-        {{
-            "stage": "Deep Dive",
-            "time": 150,
-            "question": "Ask a deep dive question (e.g. data schema, partitioning, network protocol).",
-            "hints": ["Deep dive hint 1", "Deep dive hint 2"]
-        }},
-        {{
-            "stage": "Bottlenecks",
-            "time": 120,
-            "question": "Ask a follow-up failure or mitigation question.",
-            "hints": ["Bottleneck hint 1", "Bottleneck hint 2"]
-        }}
-    ],
-    "playground_levels": [
-        {{
-            "level": 1,
-            "title": "Level 1: Single Server Setup",
-            "description": "Establish a basic setup where the Client connects directly to a Single Server which reads/writes to a SQLite Database.",
-            "components": ["Client", "Single Server", "SQLite Database"],
-            "required_connections": [
-                {{"from": "Client", "to": "Single Server"}},
-                {{"from": "Single Server", "to": "SQLite Database"}}
-            ]
-        }},
-        {{
-            "level": 2,
-            "title": "Level 2: Separate Database",
-            "description": "Move the database to its own server to scale them independently. Connect the Client to the App Server, and the App Server to PostgreSQL Database.",
-            "components": ["Client", "App Server", "PostgreSQL Database"],
-            "required_connections": [
-                {{"from": "Client", "to": "App Server"}},
-                {{"from": "App Server", "to": "PostgreSQL Database"}}
-            ]
-        }},
-        {{
-            "level": 3,
-            "title": "Level 3: Cache Layer Addition",
-            "description": "Add a cache (Redis) to speed up read operations. Connect App Server to Redis Cache and PostgreSQL Database.",
-            "components": ["Client", "App Server", "Redis Cache", "PostgreSQL Database"],
-            "required_connections": [
-                {{"from": "Client", "to": "App Server"}},
-                {{"from": "App Server", "to": "Redis Cache"}},
-                {{"from": "App Server", "to": "PostgreSQL Database"}}
-            ]
-        }},
-        {{
-            "level": 4,
-            "title": "Level 4: High Availability (Tough)",
-            "description": "Introduce a load balancer to distribute traffic, scale servers horizontally, and add database read replication with synchronization.",
-            "components": ["Client", "Load Balancer", "App Server 1", "App Server 2", "Redis Cache", "Primary DB", "Read Replica"],
-            "required_connections": [
-                {{"from": "Client", "to": "Load Balancer"}},
-                {{"from": "Load Balancer", "to": "App Server 1"}},
-                {{"from": "Load Balancer", "to": "App Server 2"}},
-                {{"from": "App Server 1", "to": "Redis Cache"}},
-                {{"from": "App Server 2", "to": "Redis Cache"}},
-                {{"from": "App Server 1", "to": "Primary DB"}},
-                {{"from": "App Server 2", to: "Primary DB"}},
-                {{"from": "Primary DB", "to": "Read Replica"}}
-            ]
-        }},
-        {{
-            "level": 5,
-            "title": "Level 5: Global Sync & Edge Deployment (Very Tough)",
-            "description": "Scale globally with geo-dns routing, asset caching CDN edges, load balancer distribution, and cross-region active database sync.",
-            "components": ["Client", "DNS Router", "CDN Edge", "Load Balancer", "App Server 1", "App Server 2", "Redis Cache", "Primary DB", "Read Replica", "Key Gen Service"],
-            "required_connections": [
-                {{"from": "Client", "to": "DNS Router"}},
-                {{"from": "DNS Router", "to": "CDN Edge"}},
-                {{"from": "DNS Router", "to": "Load Balancer"}},
-                {{"from": "Load Balancer", "to": "App Server 1"}},
-                {{"from": "Load Balancer", "to": "App Server 2"}},
-                {{"from": "App Server 1", "to": "Redis Cache"}},
-                {{"from": "App Server 2", "to": "Redis Cache"}},
-                {{"from": "App Server 1", "to": "Key Gen Service"}},
-                {{"from": "App Server 2", "to": "Key Gen Service"}},
-                {{"from": "App Server 1", "to": "Primary DB"}},
-                {{"from": "App Server 2", "to": "Primary DB"}},
-                {{"from": "Primary DB", "to": "Read Replica"}}
-            ]
-        }}
+        {{"option": "Choice A vs B", "pro": "Pro of A", "con": "Con of A"}},
+        {{"option": "Choice C vs D", "pro": "Pro of C", "con": "Con of C"}},
+        {{"option": "Choice E vs F", "pro": "Pro of E", "con": "Con of E"}}
     ]
 }}
 
 RULES:
-1. The mermaid strings must be valid Mermaid.js syntax escaped for JSON (use \\n for newlines).
-2. Use ONLY ASCII node IDs in Mermaid (no spaces, no special characters — e.g. use LB not Load Balancer).
-3. Every node ID in the Mermaid chart must have a matching key in the explanations object.
-4. Include at least 2 architecture objects.
-5. Generate exactly 5 playground levels in the "playground_levels" array, starting with basic scaling and ending with production-grade highly scaled setups.
-6. The final 2 levels (Level 4 and Level 5) must be very tough, production-grade scaling layouts (e.g. including global sync, CDNs, messaging brokers, or complex failovers).
-7. Return ONLY the raw JSON object, nothing else."""
+1. Mermaid strings must use \\n for newlines and ASCII-only node IDs (no spaces).
+2. Every Mermaid node ID must have a matching key in that diagram's explanations object.
+3. Include at least 2 architecture diagrams.
+4. All content must be specific to "{topic}" — no generic placeholders.
+5. Return ONLY the raw JSON object."""
 
         try:
-            response_text = call_llm(prompt, temperature=0.5, max_output_tokens=16000)
+            response_text = call_llm(prompt, temperature=0.5, max_output_tokens=6000)
             try:
                 result = robust_json_loads(response_text)
                 if not result.get('architecture') or len(result['architecture']) == 0:
