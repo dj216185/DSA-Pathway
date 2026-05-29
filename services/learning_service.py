@@ -477,147 +477,261 @@ Return ONLY valid JSON, no additional text."""
                 "improvements": []
             }
 
+    # ── Internal helpers ──────────────────────────────────────────────────────
+
+    def _llm_json(self, prompt: str, max_tokens: int, attempts: int = 2) -> Dict[str, Any]:
+        """Call the LLM and parse JSON. Retries once on failure."""
+        import time
+        last_err = None
+        for attempt in range(1, attempts + 1):
+            try:
+                raw = call_llm(prompt, temperature=0.4, max_output_tokens=max_tokens)
+                if not raw or not raw.strip():
+                    raise ValueError("LLM returned empty response")
+                return robust_json_loads(raw)
+            except Exception as e:
+                last_err = e
+                print(f"[SystemDesign] LLM attempt {attempt}/{attempts} failed: {e}")
+                if attempt < attempts:
+                    time.sleep(3)
+        raise last_err
+
+    def _default_supporting(self, topic: str) -> Dict[str, Any]:
+        """Hard-coded fallback for all non-architecture sections."""
+        return {
+            "requirements": {
+                "functional": [
+                    f"Users can perform core {topic} operations",
+                    "User authentication and authorization",
+                    "Data persistence and retrieval",
+                    "Real-time or near-real-time updates",
+                ],
+                "nonFunctional": [
+                    "99.9% availability SLA",
+                    "P95 latency under 200ms for read operations",
+                    "Horizontally scalable to 10x baseline traffic",
+                ],
+                "scale": {
+                    "reads": "~10M reads/day",
+                    "writes": "~1M writes/day",
+                    "ratio": "10:1 read-heavy",
+                    "storage": "~500GB over 5 years",
+                    "bandwidth": "~200MB/s peak",
+                },
+            },
+            "curveballs": [
+                {"q": f"How would you handle a sudden 10x traffic spike for {topic}?",
+                 "hint": "Autoscaling, circuit breakers, cache pre-warming, and graceful degradation."},
+                {"q": "What happens if the primary database goes down mid-write?",
+                 "hint": "Write-ahead logging, idempotent retries, replica promotion, and message queue buffering."},
+                {"q": "How do you prevent a thundering herd when the cache is cold after a restart?",
+                 "hint": "Cache warming, probabilistic early expiration, and request coalescing (mutex/singleflight)."},
+            ],
+            "costs": [
+                {"component": "Application Servers (×2)", "spec": "4 vCPU / 8GB RAM each", "monthly": "$300", "note": "Auto-scaled, ~$150/server on AWS EC2"},
+                {"component": "Managed Database", "spec": "Primary + 1 Read Replica", "monthly": "$400", "note": "RDS or equivalent, multi-AZ"},
+                {"component": "Cache (Redis)", "spec": "2 nodes, 4GB each", "monthly": "$150", "note": "ElastiCache or equivalent"},
+                {"component": "Total Estimated", "spec": "Production baseline", "monthly": "$850/mo", "note": "Scales linearly with traffic"},
+            ],
+            "bottlenecks": [
+                {
+                    "id": "traffic-spike", "label": "🔥 10x Traffic Spike", "icon": "🔥",
+                    "description": f"Sudden 10x surge overwhelms the {topic} API layer.",
+                    "whatFails": "Database connection pool exhausted; queue depth spikes; response times climb.",
+                    "why": "Fixed connection pool size can't expand faster than provisioning new instances.",
+                    "mitigation": "Horizontal autoscaling, read replicas, aggressive caching, and request rate-limiting.",
+                },
+                {
+                    "id": "cache-down", "label": "💀 Cache Cluster Down", "icon": "💀",
+                    "description": "Redis cache becomes unavailable.",
+                    "whatFails": "All cache misses hit the database directly — 10–100× increase in DB load.",
+                    "why": "Cache stampede: every request simultaneously queries cold storage.",
+                    "mitigation": "Cache Sentinel/replication, local in-process fallback cache, and request coalescing.",
+                },
+                {
+                    "id": "db-fail", "label": "🗄️ Primary DB Crash", "icon": "🗄️",
+                    "description": "Primary database instance becomes unreachable.",
+                    "whatFails": "All writes fail; reads may still work from replicas until DNS propagation.",
+                    "why": "Single point of failure if no automated failover is configured.",
+                    "mitigation": "Multi-AZ deployment, automatic replica promotion, write buffering via message queue.",
+                },
+            ],
+            "tradeoffs": [
+                {"option": "SQL vs NoSQL", "pro": "SQL: strong consistency and rich queries", "con": "SQL: harder to shard horizontally at massive scale"},
+                {"option": "Push vs Pull for client updates", "pro": "Push (WebSocket): real-time, low latency", "con": "Push: harder to scale, persistent connections"},
+                {"option": "Monolith vs Microservices", "pro": "Microservices: independent scaling and deploys", "con": "Microservices: distributed system complexity and latency"},
+            ],
+            "interview_tips": [
+                "💬 Start by clarifying functional requirements — interviewers want to see you ask the right questions before drawing boxes.",
+                "⚡ Always estimate scale early: DAU × actions/day → QPS → storage. Numbers anchor every design decision.",
+                "🔀 Discuss trade-offs out loud. 'I chose X over Y because...' shows senior-level thinking.",
+                "⚖️ End with failure modes — interviewers love candidates who proactively think about what breaks.",
+            ],
+        }
+
+    # ── Public API ─────────────────────────────────────────────────────────────
+
     def check_topic_broadness(self, topic: str) -> Dict[str, Any]:
-        """
-        Check if a system design topic is too broad, and suggest specific options if it is.
-        """
-        prompt = f"""You are a Staff Software Engineer. A student wants to design the system for: "{topic}".
-Determine if this topic is too broad or generic for a standard 45-minute system design interview (e.g. 'Google', 'Facebook', 'AWS', 'E-commerce', 'Chat', 'Database' are too broad because they comprise dozens of distinct complex systems).
+        """Check if a topic is too broad; returns {broad, message?, options?}."""
+        prompt = f"""You are a Staff Software Engineer. Is "{topic}" too broad for a single 45-minute system design interview?
 
-If it is too broad, return a JSON object:
-{{
-    "broad": true,
-    "message": "Topic '{topic}' is very broad. Let's design a specific part of it instead. Which of these would you like to design?",
-    "options": [
-        "Specific Option 1",
-        "Specific Option 2",
-        "Specific Option 3"
-    ]
-}}
+Topics like "Google", "Amazon", "E-commerce", "Database", "Cloud" are TOO BROAD.
+Topics like "Twitter Feed", "Rate Limiter", "URL Shortener", "Ride-sharing Dispatch" are SPECIFIC ENOUGH.
 
-If it is specific enough (e.g. "Google Maps", "Distributed Rate Limiter", "Twitter Feed", "Chat System with WebSockets"), return:
-{{
-    "broad": false
-}}
+Respond with ONLY a JSON object. No other text.
 
-Return ONLY valid JSON."""
+If too broad:
+{{"broad": true, "message": "'{topic}' covers many systems. Which specific part would you like to design?", "options": ["Specific system 1", "Specific system 2", "Specific system 3"]}}
+
+If specific enough:
+{{"broad": false}}"""
 
         try:
-            response = call_llm(prompt, temperature=0.3)
-            result = robust_json_loads(response)
-            return result
+            return self._llm_json(prompt, max_tokens=300, attempts=2)
         except Exception as e:
-            print(f"Error checking topic broadness: {e}")
+            print(f"[SystemDesign] Broadness check failed (treating as specific): {e}")
             return {"broad": False}
 
     def generate_system_design(self, topic: str) -> Dict[str, Any]:
         """
-        Generate a complete System Design case study with Mermaid graphs.
+        Generate a system design case study in two sequential LLM calls:
+          Step 1 — Architecture diagrams + metadata  (~2500 tokens, critical)
+          Step 2 — Requirements, curveballs, costs, bottlenecks, tradeoffs, tips  (~2500 tokens, has fallback)
         """
-        # Check topic broadness first
+        # ── Topic validation ───────────────────────────────────────────────
         broadness = self.check_topic_broadness(topic)
         if broadness.get("broad"):
             return {
                 "status": "clarification_needed",
-                "message": broadness.get("message", "This topic is too broad. Please select a specific system to design:"),
-                "options": broadness.get("options", [])
+                "message": broadness.get("message", f"'{topic}' is too broad. Which specific system would you like to design?"),
+                "options": broadness.get("options", []),
             }
 
-        prompt = f"""You are an expert Staff Software Engineer. Generate a system design case study for: "{topic}".
+        # ── Step 1: Architecture (critical — no fallback, must succeed) ────
+        arch_prompt = f"""You are an expert Staff Software Engineer.
+Generate ONLY the metadata and Mermaid architecture diagrams for a system design of: "{topic}".
 
-Return ONLY a raw JSON object — no markdown, no code fences, no text outside the JSON.
-
+Return ONLY this JSON (no markdown, no code fences, no extra text):
 {{
-    "id": "url-safe-kebab-id",
-    "title": "Descriptive Title",
-    "difficulty": "Medium",
-    "description": "2-3 sentences on the core design challenges.",
-    "tags": ["Tag1", "Tag2", "Tag3"],
-    "architecture": [
-        {{
-            "id": "hld",
-            "name": "High-Level Design",
-            "description": "Overall system topology explanation.",
-            "mermaid": "graph TD\\n    Client -->|HTTPS| LB[Load Balancer]\\n    LB --> API[API Server]\\n    API --> DB[(Database)]",
-            "explanations": {{
-                "LB": {{"title": "Load Balancer", "text": "Distributes traffic across API servers."}},
-                "API": {{"title": "API Server", "text": "Handles routing and business logic."}},
-                "DB": {{"title": "Database", "text": "Persists application data."}},
-                "Client": {{"title": "Client", "text": "Browser or mobile app."}}
-            }}
-        }},
-        {{
-            "id": "lld",
-            "name": "Data Model",
-            "description": "Key entities and their relationships.",
-            "mermaid": "erDiagram\\n    USER {{\\n        string id PK\\n        string email\\n    }}\\n    USER ||--o{{ SESSION : has",
-            "explanations": {{
-                "USER": {{"title": "User", "text": "Core user entity."}},
-                "SESSION": {{"title": "Session", "text": "Active user session."}}
-            }}
-        }}
-    ],
-    "requirements": {{
-        "functional": ["FR1 specific to {topic}", "FR2 specific to {topic}", "FR3 specific to {topic}"],
-        "nonFunctional": ["NFR1 (availability/SLA)", "NFR2 (latency)", "NFR3 (consistency model)"],
-        "scale": {{
-            "reads": "X reads/day",
-            "writes": "Y writes/day",
-            "ratio": "N:1 read-heavy",
-            "storage": "Z GB over 5 years",
-            "bandwidth": "W MB/s"
-        }}
+  "id": "url-safe-kebab-id",
+  "title": "Descriptive title for {topic}",
+  "difficulty": "Medium",
+  "description": "2-3 sentences describing the core design challenges of {topic}.",
+  "tags": ["tag1", "tag2", "tag3"],
+  "architecture": [
+    {{
+      "id": "hld",
+      "name": "High-Level Design",
+      "description": "Overall system topology.",
+      "mermaid": "graph TD\\n    Client -->|HTTPS| LB[LoadBalancer]\\n    LB --> API[APIServer]\\n    API --> Cache[Redis]\\n    API --> DB[(Database)]",
+      "explanations": {{
+        "Client": {{"title": "Client", "text": "Browser or mobile app sending requests."}},
+        "LB": {{"title": "Load Balancer", "text": "Distributes requests across API servers."}},
+        "API": {{"title": "API Server", "text": "Processes business logic and routes requests."}},
+        "Cache": {{"title": "Redis Cache", "text": "In-memory cache for frequently read data."}},
+        "DB": {{"title": "Database", "text": "Persistent storage for application data."}}
+      }}
     }},
-    "curveballs": [
-        {{"q": "Curveball 1 specific to {topic}", "hint": "Hint 1"}},
-        {{"q": "Curveball 2 specific to {topic}", "hint": "Hint 2"}},
-        {{"q": "Curveball 3 specific to {topic}", "hint": "Hint 3"}}
-    ],
-    "costs": [
-        {{"component": "Component 1", "spec": "Spec", "monthly": "$X", "note": "Note"}},
-        {{"component": "Component 2", "spec": "Spec", "monthly": "$Y", "note": "Note"}},
-        {{"component": "Total", "spec": "All services", "monthly": "$Z/mo", "note": "Estimate"}}
-    ],
-    "bottlenecks": [
-        {{"id": "traffic-spike", "label": "🔥 10x Traffic Spike", "icon": "🔥", "description": "What happens", "whatFails": "What fails first", "why": "Root cause", "mitigation": "Fix"}},
-        {{"id": "cache-down", "label": "💀 Cache Down", "icon": "💀", "description": "What happens", "whatFails": "What fails", "why": "Root cause", "mitigation": "Fix"}},
-        {{"id": "db-fail", "label": "🗄️ DB Crash", "icon": "🗄️", "description": "What happens", "whatFails": "What fails", "why": "Root cause", "mitigation": "Fix"}}
-    ],
-    "interview_tips": ["💬 Tip 1", "⚡ Tip 2", "🔀 Tip 3", "⚖️ Tip 4"],
-    "tradeoffs": [
-        {{"option": "Choice A vs B", "pro": "Pro of A", "con": "Con of A"}},
-        {{"option": "Choice C vs D", "pro": "Pro of C", "con": "Con of C"}},
-        {{"option": "Choice E vs F", "pro": "Pro of E", "con": "Con of E"}}
-    ]
+    {{
+      "id": "data-model",
+      "name": "Data Model",
+      "description": "Key entities and relationships for {topic}.",
+      "mermaid": "erDiagram\\n    USER {{\\n        string id PK\\n        string email\\n        string name\\n    }}\\n    USER ||--o{{ ITEM : owns",
+      "explanations": {{
+        "USER": {{"title": "User", "text": "Represents an authenticated user of the system."}},
+        "ITEM": {{"title": "Core Entity", "text": "The primary data entity managed by {topic}."}}
+      }}
+    }}
+  ]
 }}
 
-RULES:
-1. Mermaid strings must use \\n for newlines and ASCII-only node IDs (no spaces).
-2. Every Mermaid node ID must have a matching key in that diagram's explanations object.
-3. Include at least 2 architecture diagrams.
-4. All content must be specific to "{topic}" — no generic placeholders.
-5. Return ONLY the raw JSON object."""
+RULES (strictly follow):
+1. Mermaid strings: use \\n for newlines, ASCII-only node IDs (no spaces or special chars).
+2. Every node ID referenced in the mermaid string MUST have a matching key in that diagram's explanations object.
+3. Make all diagrams specific to "{topic}" — no generic placeholders.
+4. Return ONLY the raw JSON object."""
 
         try:
-            response_text = call_llm(prompt, temperature=0.5, max_output_tokens=6000)
-            try:
-                result = robust_json_loads(response_text)
-                if not result.get('architecture') or len(result['architecture']) == 0:
-                    raise ValueError("Architecture array is empty or missing")
-                return result
-            except Exception as parse_err:
-                # Log enough of the raw response to diagnose truncation vs bad JSON
-                preview = response_text[:1500] if response_text else "(empty)"
-                print(f"[SystemDesign] JSON parse failed: {parse_err}\nRaw LLM output (first 1500 chars):\n{preview}")
-                raise parse_err
+            meta = self._llm_json(arch_prompt, max_tokens=2500, attempts=2)
+            if not meta.get('architecture') or len(meta['architecture']) == 0:
+                raise ValueError("Architecture array is empty")
+            print(f"[SystemDesign] Step 1 OK: architecture for '{topic}'")
         except Exception as e:
-            print(f"[SystemDesign] Generation failed for '{topic}': {e}")
+            print(f"[SystemDesign] Step 1 FAILED for '{topic}': {e}")
             return {
                 "status": "error",
                 "id": "error",
                 "title": f"Could not generate: {topic}",
                 "difficulty": "Hard",
-                "description": f"Generation failed: {str(e)[:200]}",
+                "description": f"Failed to generate architecture diagrams after 2 attempts. Please try again. ({str(e)[:120]})",
                 "tags": ["Error"],
-                "architecture": []
+                "architecture": [],
             }
+
+        # ── Step 2: Supporting content (graceful fallback if this fails) ───
+        support_prompt = f"""You are an expert Staff Software Engineer.
+Generate supporting content for a system design of: "{topic}".
+
+Return ONLY this JSON (no markdown, no code fences, no extra text):
+{{
+  "requirements": {{
+    "functional": ["FR1 specific to {topic}", "FR2 specific to {topic}", "FR3 specific to {topic}", "FR4 specific to {topic}"],
+    "nonFunctional": ["NFR1: availability/SLA for {topic}", "NFR2: latency target", "NFR3: consistency model"],
+    "scale": {{
+      "reads": "estimated reads/day for {topic}",
+      "writes": "estimated writes/day for {topic}",
+      "ratio": "read:write ratio",
+      "storage": "storage estimate over 5 years",
+      "bandwidth": "bandwidth estimate"
+    }}
+  }},
+  "curveballs": [
+    {{"q": "Hard interview question 1 specific to {topic}", "hint": "Engineering hint 1"}},
+    {{"q": "Hard interview question 2 specific to {topic}", "hint": "Engineering hint 2"}},
+    {{"q": "Hard interview question 3 specific to {topic}", "hint": "Engineering hint 3"}}
+  ],
+  "costs": [
+    {{"component": "Primary infrastructure for {topic}", "spec": "Instance size/count", "monthly": "$X", "note": "Cost basis"}},
+    {{"component": "Database tier", "spec": "Primary + replica", "monthly": "$Y", "note": "Cost basis"}},
+    {{"component": "Total Estimated", "spec": "Production baseline", "monthly": "$Z/mo", "note": "Scales with traffic"}}
+  ],
+  "bottlenecks": [
+    {{"id": "traffic-spike", "label": "🔥 10x Traffic Spike", "icon": "🔥",
+      "description": "{topic}-specific spike scenario",
+      "whatFails": "First component to fail",
+      "why": "Root cause",
+      "mitigation": "Fix strategy"}},
+    {{"id": "cache-down", "label": "💀 Cache Down", "icon": "💀",
+      "description": "{topic}-specific cache failure",
+      "whatFails": "Impact on DB/origin",
+      "why": "Root cause",
+      "mitigation": "Fix strategy"}},
+    {{"id": "db-fail", "label": "🗄️ DB Crash", "icon": "🗄️",
+      "description": "{topic}-specific DB failure",
+      "whatFails": "Affected write/read paths",
+      "why": "Root cause",
+      "mitigation": "Fix strategy"}}
+  ],
+  "tradeoffs": [
+    {{"option": "Architecture tradeoff 1 for {topic}", "pro": "Advantage", "con": "Disadvantage"}},
+    {{"option": "Architecture tradeoff 2 for {topic}", "pro": "Advantage", "con": "Disadvantage"}},
+    {{"option": "Architecture tradeoff 3 for {topic}", "pro": "Advantage", "con": "Disadvantage"}}
+  ],
+  "interview_tips": [
+    "💬 Tip 1 specific to {topic} interview",
+    "⚡ Tip 2 specific to {topic} interview",
+    "🔀 Tip 3 specific to {topic} interview",
+    "⚖️ Tip 4 specific to {topic} interview"
+  ]
+}}
+
+Return ONLY the raw JSON object."""
+
+        try:
+            support = self._llm_json(support_prompt, max_tokens=2500, attempts=2)
+            print(f"[SystemDesign] Step 2 OK: supporting content for '{topic}'")
+        except Exception as e:
+            print(f"[SystemDesign] Step 2 failed, using fallback content: {e}")
+            support = self._default_supporting(topic)
+
+        return {**meta, **support}
