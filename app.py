@@ -63,15 +63,13 @@ def health_check():
     db = auth_service.db
     if db.is_local:
         db_status = "local_fallback"
-        db_message = "Using ephemeral local JSON storage — data will be lost on restart. Fix: set MONGODB_URI and whitelist 0.0.0.0/0 in Atlas Network Access."
+        db_message = "Using ephemeral local storage. Set FIREBASE_CREDENTIALS_JSON to persist data."
+    elif db.ping():
+        db_status = "firestore_connected"
+        db_message = "Connected to Firebase Firestore"
     else:
-        try:
-            db.client.server_info()
-            db_status = "mongodb_connected"
-            db_message = "Connected to MongoDB Atlas"
-        except Exception as e:
-            db_status = "mongodb_error"
-            db_message = str(e)
+        db_status = "firestore_error"
+        db_message = "Firestore ping failed"
 
     return jsonify({
         "status": "healthy",

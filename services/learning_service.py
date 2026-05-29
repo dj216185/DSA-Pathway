@@ -775,23 +775,25 @@ RULES:
 7. Return ONLY the raw JSON object, nothing else."""
 
         try:
-            response_text = call_llm(prompt, temperature=0.5, max_output_tokens=8000)
+            response_text = call_llm(prompt, temperature=0.5, max_output_tokens=16000)
             try:
                 result = robust_json_loads(response_text)
-                # Validate minimum structure
                 if not result.get('architecture') or len(result['architecture']) == 0:
-                    raise ValueError("Architecture array is empty")
+                    raise ValueError("Architecture array is empty or missing")
                 return result
-            except Exception as e:
-                print(f"Failed to parse LLM JSON: {e}\nRaw output:\n{response_text[:500]}")
-                raise e
+            except Exception as parse_err:
+                # Log enough of the raw response to diagnose truncation vs bad JSON
+                preview = response_text[:1500] if response_text else "(empty)"
+                print(f"[SystemDesign] JSON parse failed: {parse_err}\nRaw LLM output (first 1500 chars):\n{preview}")
+                raise parse_err
         except Exception as e:
-            print(f"Error generating system design for '{topic}': {e}")
+            print(f"[SystemDesign] Generation failed for '{topic}': {e}")
             return {
+                "status": "error",
                 "id": "error",
                 "title": f"Could not generate: {topic}",
                 "difficulty": "Hard",
-                "description": f"There was an error generating this design. Please try again. Error: {str(e)[:100]}",
+                "description": f"Generation failed: {str(e)[:200]}",
                 "tags": ["Error"],
                 "architecture": []
             }

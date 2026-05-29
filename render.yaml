@@ -1,24 +1,19 @@
 services:
-  # Backend API Web Service
   - type: web
     name: dsa-pathway-api
     env: python
     buildCommand: "pip install -r requirements.txt"
-    # --timeout 120: allows up to 2 min for cold-start MongoDB connection retries
-    # --workers 2: prevent memory issues on free tier
     startCommand: "gunicorn app:app --bind 0.0.0.0:$PORT --timeout 120 --workers 2"
     envVars:
       - key: FLASK_ENV
         value: production
       - key: STRICT_DB
         value: "true"
-      - key: PERPLEXITY_API_KEY
+      - key: FIREBASE_CREDENTIALS_JSON
         sync: false
-      - key: MONGODB_URI
+      - key: GOOGLE_API_KEY
         sync: false
-      - key: MONGODB_DB_NAME
-        value: dsa_pathway
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
       - key: JWT_SECRET
         sync: false
-
-
