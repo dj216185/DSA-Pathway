@@ -480,12 +480,12 @@ Return ONLY valid JSON, no additional text."""
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     def _llm_json(self, prompt: str, max_tokens: int, attempts: int = 2) -> Dict[str, Any]:
-        """Call the LLM and parse JSON. Retries once on failure."""
+        """Call the LLM in JSON mode (response_mime_type=application/json) and parse result."""
         import time
         last_err = None
         for attempt in range(1, attempts + 1):
             try:
-                raw = call_llm(prompt, temperature=0.4, max_output_tokens=max_tokens)
+                raw = call_llm(prompt, temperature=0.4, max_output_tokens=max_tokens, json_mode=True)
                 if not raw or not raw.strip():
                     raise ValueError("LLM returned empty response")
                 return robust_json_loads(raw)
@@ -493,7 +493,7 @@ Return ONLY valid JSON, no additional text."""
                 last_err = e
                 print(f"[SystemDesign] LLM attempt {attempt}/{attempts} failed: {e}")
                 if attempt < attempts:
-                    time.sleep(3)
+                    time.sleep(2)
         raise last_err
 
     def _default_supporting(self, topic: str) -> Dict[str, Any]:
