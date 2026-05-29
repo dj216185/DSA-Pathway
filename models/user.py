@@ -258,7 +258,7 @@ class UserDatabase:
             
         try:
             print("Connecting to MongoDB Atlas...")
-            self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=2000, tlsCAFile=certifi.where())
+            self.client = MongoClient(mongo_uri, serverSelectionTimeoutMS=10000, tlsCAFile=certifi.where())
             # Force server check
             self.client.server_info()
             self.db = self.client[db_name]
@@ -342,14 +342,18 @@ class UserDatabase:
         return None
     
     def get_user_by_email(self, email: str) -> User:
-        """Get user by email"""
+        """Get user by email (case-insensitive)"""
+        if not email:
+            return None
         if self.is_local:
             users = self._read_file(self.users_file)
             user_data = next((u for u in users if u['email'].lower() == email.lower()), None)
             return User.from_dict(user_data) if user_data else None
             
+        import re
+        email_regex = re.compile(f"^{re.escape(email.strip())}$", re.IGNORECASE)
         user_data = self.collection.find_one(
-            {'email': email},
+            {'email': email_regex},
             {'_id': 0}
         )
         if user_data:
@@ -357,14 +361,18 @@ class UserDatabase:
         return None
     
     def get_user_by_username(self, username: str) -> User:
-        """Get user by username"""
+        """Get user by username (case-insensitive)"""
+        if not username:
+            return None
         if self.is_local:
             users = self._read_file(self.users_file)
             user_data = next((u for u in users if u['username'].lower() == username.lower()), None)
             return User.from_dict(user_data) if user_data else None
             
+        import re
+        username_regex = re.compile(f"^{re.escape(username.strip())}$", re.IGNORECASE)
         user_data = self.collection.find_one(
-            {'username': username},
+            {'username': username_regex},
             {'_id': 0}
         )
         if user_data:

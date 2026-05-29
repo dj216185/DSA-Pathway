@@ -1,5 +1,11 @@
 DB Connected: YES
-Users count: 0
-Sessions count: 0
+Users count: 3
+Sessions count: 5
+
+User: dj1945 | Email: dEVESHJALUKA@GMAIL.COM | Visited: 8 | Completed: 0
+
+User: sud_27 | Email: Dopa0027@gmail.com | Visited: 5 | Completed: 0
+
+User: tester | Email: tester@example.com | Visited: 0 | Completed: 0
 
 All checks passed!

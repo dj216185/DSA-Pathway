@@ -751,6 +751,7 @@ if __name__ == '__main__':
     print(f"\n{'='*60}")
     print(f"  DSA-Pathway API Server")
     print(f"  Port: {port} | Debug: {debug}")
-    print(f"  MongoDB: Connected to '{os.getenv('MONGODB_DB_NAME', 'dsa_pathway')}'")
+    db_status = "Local File Fallback (EPHEMERAL - data will be lost on container restart)" if auth_service.db.is_local else f"Connected to '{os.getenv('MONGODB_DB_NAME', 'dsa_pathway')}'"
+    print(f"  MongoDB: {db_status}")
     print(f"{'='*60}\n")
     app.run(debug=debug, port=port, host='0.0.0.0')
