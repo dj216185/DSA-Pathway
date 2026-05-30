@@ -591,3 +591,148 @@ class UserDatabase:
         except Exception as e:
             print(f"[DB] get_topic_by_concept failed: {e}")
             return None
+
+    # ── Community Marketplace (shared system designs) ─────────────────────────
+
+    @property
+    def community_file(self) -> str:
+        return os.path.join(self.data_dir, 'community_designs.json')
+
+    def publish_community_design(self, design: Dict[str, Any], author_id: str,
+                                 author_name: str) -> Optional[str]:
+        """Publish a system design to the public marketplace. Returns the design id."""
+        from datetime import datetime
+        import secrets
+
+        design_id = design.get('id') or secrets.token_urlsafe(8)
+        doc = {
+            'design_id': design_id,
+            'title': design.get('title', 'Untitled Design'),
+            'description': design.get('description', ''),
+            'difficulty': design.get('difficulty', 'Medium'),
+            'tags': design.get('tags', []),
+            'design': design,                       # full design payload
+            'author_id': author_id,
+            'author_name': author_name or 'Anonymous',
+            'likes': 0,
+            'liked_by': [],
+            'views': 0,
+            'published_at': datetime.now().isoformat(),
+        }
+
+        if self.is_local:
+            items = self._read_file(self.community_file)
+            # de-dupe: same author + same title overwrites
+            items = [i for i in items if not (i['author_id'] == author_id and i['title'] == doc['title'])]
+            items.append(doc)
+            self._write_file(self.community_file, items)
+            print(f"[DB Local] Published community design: {doc['title']}")
+            return design_id
+
+        try:
+            self._fs.collection('community_designs').document(design_id).set(doc)
+            print(f"[DB] Published community design: {doc['title']} by {author_name}")
+            return design_id
+        except Exception as e:
+            print(f"[DB] publish_community_design failed: {e}")
+            return None
+
+    def get_community_designs(self, sort: str = 'recent', limit: int = 60) -> List[Dict[str, Any]]:
+        """List published designs. sort = 'recent' | 'popular'. Strips heavy payload."""
+        def _summary(d: Dict[str, Any]) -> Dict[str, Any]:
+            return {
+                'design_id': d.get('design_id'),
+                'title': d.get('title'),
+                'description': d.get('description'),
+                'difficulty': d.get('difficulty'),
+                'tags': d.get('tags', []),
+                'author_name': d.get('author_name'),
+                'author_id': d.get('author_id'),
+                'likes': d.get('likes', 0),
+                'views': d.get('views', 0),
+                'published_at': d.get('published_at'),
+                'module_count': len(d.get('design', {}).get('architecture', [])),
+            }
+
+        if self.is_local:
+            items = self._read_file(self.community_file)
+            key = 'likes' if sort == 'popular' else 'published_at'
+            items = sorted(items, key=lambda x: x.get(key, 0), reverse=True)
+            return [_summary(i) for i in items[:limit]]
+
+        try:
+            field = 'likes' if sort == 'popular' else 'published_at'
+            docs = (
+                self._fs.collection('community_designs')
+                .order_by(field, direction='DESCENDING')
+                .limit(limit)
+                .stream()
+            )
+            return [_summary(d.to_dict()) for d in docs]
+        except Exception as e:
+            print(f"[DB] get_community_designs failed: {e}")
+            return []
+
+    def get_community_design(self, design_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch one full community design and increment its view counter."""
+        if self.is_local:
+            items = self._read_file(self.community_file)
+            for i in items:
+                if i['design_id'] == design_id:
+                    i['views'] = i.get('views', 0) + 1
+                    self._write_file(self.community_file, items)
+                    return i
+            return None
+
+        try:
+            from google.cloud import firestore as _fs_module
+            ref = self._fs.collection('community_designs').document(design_id)
+            doc = ref.get()
+            if not doc.exists:
+                return None
+            try:
+                ref.update({'views': _fs_module.Increment(1)})
+            except Exception:
+                pass
+            return doc.to_dict()
+        except Exception as e:
+            print(f"[DB] get_community_design failed: {e}")
+            return None
+
+    def like_community_design(self, design_id: str, user_id: str) -> Dict[str, Any]:
+        """Toggle a like. Returns {liked: bool, likes: int}."""
+        if self.is_local:
+            items = self._read_file(self.community_file)
+            for i in items:
+                if i['design_id'] == design_id:
+                    liked_by = i.get('liked_by', [])
+                    if user_id in liked_by:
+                        liked_by.remove(user_id)
+                        liked = False
+                    else:
+                        liked_by.append(user_id)
+                        liked = True
+                    i['liked_by'] = liked_by
+                    i['likes'] = len(liked_by)
+                    self._write_file(self.community_file, items)
+                    return {'liked': liked, 'likes': i['likes']}
+            return {'liked': False, 'likes': 0}
+
+        try:
+            ref = self._fs.collection('community_designs').document(design_id)
+            doc = ref.get()
+            if not doc.exists:
+                return {'liked': False, 'likes': 0}
+            data = doc.to_dict()
+            liked_by = data.get('liked_by', [])
+            if user_id in liked_by:
+                liked_by.remove(user_id)
+                liked = False
+            else:
+                liked_by.append(user_id)
+                liked = True
+            ref.update({'liked_by': liked_by, 'likes': len(liked_by)})
+            return {'liked': liked, 'likes': len(liked_by)}
+        except Exception as e:
+            print(f"[DB] like_community_design failed: {e}")
+            return {'liked': False, 'likes': 0}

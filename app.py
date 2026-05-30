@@ -622,6 +622,68 @@ def generate_system_design():
         return jsonify({"error": str(e)}), 500
 
 
+# --- Community Marketplace (shared system designs) ---
+
+@app.route('/api/community/designs', methods=['GET'])
+def list_community_designs():
+    """List published community designs. Query: ?sort=recent|popular"""
+    try:
+        sort = request.args.get('sort', 'recent')
+        designs = auth_service.db.get_community_designs(sort=sort)
+        return jsonify({"designs": designs}), 200
+    except Exception as e:
+        print(f"[API] list community designs error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/community/designs/<design_id>', methods=['GET'])
+def get_community_design(design_id):
+    """Fetch one full community design (increments view count)."""
+    try:
+        design = auth_service.db.get_community_design(design_id)
+        if not design:
+            return jsonify({"error": "Design not found"}), 404
+        return jsonify(design), 200
+    except Exception as e:
+        print(f"[API] get community design error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/community/publish', methods=['POST'])
+@token_required
+def publish_community_design(user_data):
+    """Publish a design to the marketplace. Body: { design: {...} }"""
+    try:
+        data = request.json or {}
+        design = data.get('design')
+        if not design or not design.get('architecture'):
+            return jsonify({"error": "A valid design with architecture is required"}), 400
+
+        design_id = auth_service.db.publish_community_design(
+            design,
+            author_id=user_data['user_id'],
+            author_name=user_data.get('username', 'Anonymous'),
+        )
+        if not design_id:
+            return jsonify({"success": False, "message": "Failed to publish"}), 500
+        return jsonify({"success": True, "design_id": design_id}), 201
+    except Exception as e:
+        print(f"[API] publish community design error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/community/designs/<design_id>/like', methods=['POST'])
+@token_required
+def like_community_design(user_data, design_id):
+    """Toggle a like on a community design."""
+    try:
+        result = auth_service.db.like_community_design(design_id, user_data['user_id'])
+        return jsonify({"success": True, **result}), 200
+    except Exception as e:
+        print(f"[API] like community design error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
 @app.route('/api/run-code', methods=['POST'])
 def run_code():
     """

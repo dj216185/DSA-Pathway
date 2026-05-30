@@ -772,18 +772,43 @@ const SystemDesignViewer = ({ design, onBack }) => {
                                 <Typography variant="h6" sx={{ fontWeight: 700 }} className="text-black">What to Say in Your Interview</Typography>
                             </Box>
                             <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>
-                                Key talking points, gotchas, and clarifying questions a strong candidate would naturally raise when designing <strong>{design.title}</strong>.
+                                Key talking points, gotchas, and clarifying questions a strong candidate would naturally raise when designing <strong>{design.title}</strong>. Lead with these to signal senior-level thinking.
                             </Typography>
-                            {tips.map((tip, i) => (
-                                <Box key={i} sx={{
-                                    display: 'flex', gap: 2, p: 2, mb: 1.5, borderRadius: 2,
-                                    bgcolor: darkMode ? 'rgba(255,197,15,0.05)' : 'rgba(255,197,15,0.07)',
-                                    border: '1px solid', borderColor: darkMode ? 'rgba(255,197,15,0.15)' : 'rgba(255,197,15,0.2)',
-                                }}>
-                                    <Typography variant="body1" sx={{ fontWeight: 700, color: '#D49F00', minWidth: 24, mt: 0.1 }}>{i + 1}.</Typography>
-                                    <Typography variant="body2" sx={{ color: darkMode ? '#e8e0f0' : '#5B532C', lineHeight: 1.8 }}>{tip}</Typography>
-                                </Box>
-                            ))}
+                            {tips.map((tip, i) => {
+                                // Tips arrive as "💬 First sentence. Rest of detail."
+                                // Split leading emoji and emphasise the first sentence.
+                                const emojiMatch = tip.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})\s*/u);
+                                const emoji = emojiMatch ? emojiMatch[0].trim() : '💡';
+                                const body = emojiMatch ? tip.slice(emojiMatch[0].length) : tip;
+                                const periodIdx = body.indexOf('. ');
+                                const lead = periodIdx > 0 ? body.slice(0, periodIdx + 1) : body;
+                                const rest = periodIdx > 0 ? body.slice(periodIdx + 2) : '';
+                                return (
+                                    <Box key={i} sx={{
+                                        display: 'flex', gap: 2, p: 2.5, mb: 1.5, borderRadius: 3,
+                                        bgcolor: darkMode ? 'rgba(255,197,15,0.05)' : 'rgba(255,197,15,0.07)',
+                                        border: '1px solid', borderColor: darkMode ? 'rgba(255,197,15,0.15)' : 'rgba(255,197,15,0.2)',
+                                        transition: 'transform 0.15s, box-shadow 0.15s',
+                                        '&:hover': { transform: 'translateX(4px)', boxShadow: '0 4px 14px rgba(255,197,15,0.12)' }
+                                    }}>
+                                        <Box sx={{
+                                            flexShrink: 0, width: 40, height: 40, borderRadius: '12px', fontSize: '1.3rem',
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            bgcolor: darkMode ? 'rgba(255,197,15,0.12)' : 'rgba(255,197,15,0.18)',
+                                        }}>{emoji}</Box>
+                                        <Box sx={{ flex: 1 }}>
+                                            <Typography variant="body2" sx={{ fontWeight: 700, color: darkMode ? '#FFC50F' : '#5B532C', lineHeight: 1.7, mb: rest ? 0.5 : 0 }}>
+                                                {lead}
+                                            </Typography>
+                                            {rest && (
+                                                <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.75 }}>
+                                                    {rest}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                    </Box>
+                                );
+                            })}
                         </Box>
 
                         {/* TAB 3 – Trade-offs */}

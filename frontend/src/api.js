@@ -180,6 +180,28 @@ export const generateSystemDesign = async (topic, force = false) => {
   return response.data;
 };
 
+// --- Community Marketplace ---
+
+export const listCommunityDesigns = async (sort = 'recent') => {
+  const response = await api.get(`/api/community/designs?sort=${sort}`);
+  return response.data;
+};
+
+export const getCommunityDesign = async (designId) => {
+  const response = await api.get(`/api/community/designs/${designId}`);
+  return response.data;
+};
+
+export const publishCommunityDesign = async (design) => {
+  const response = await api.post('/api/community/publish', { design });
+  return response.data;
+};
+
+export const likeCommunityDesign = async (designId) => {
+  const response = await api.post(`/api/community/designs/${designId}/like`);
+  return response.data;
+};
+
 // --- Session Caching ---
 
 export const saveLearningSession = async (questionId, question, session) => {

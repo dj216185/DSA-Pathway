@@ -30,3 +30,10 @@ Thumbs.db
 # Node
 node_modules/
 package-lock.json
+
+# Claude local settings
+.claude/settings.local.json
+
+# Secrets - never commit
+firebasecread.json
+firebase*.json

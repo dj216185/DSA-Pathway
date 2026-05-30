@@ -18,11 +18,20 @@ import ApiIcon from '@mui/icons-material/Api';
 import PaymentIcon from '@mui/icons-material/Payment';
 import EditNoteIcon from '@mui/icons-material/EditNote';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
+import PublicIcon from '@mui/icons-material/Public';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import PersonIcon from '@mui/icons-material/Person';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { systemDesigns } from '../data/systemDesigns';
 import { extendedSystemDesigns } from '../data/systemDesignsExtended';
 import SystemDesignViewer from './SystemDesignViewer';
 import { useDarkMode } from '../App';
-import { generateSystemDesign } from '../api';
+import {
+    generateSystemDesign, listCommunityDesigns, getCommunityDesign,
+    publishCommunityDesign, likeCommunityDesign
+} from '../api';
+import { useAuth } from '../contexts/AuthContext';
 
 const STORAGE_KEY = 'dsa_custom_designs_v1';
 
@@ -64,11 +73,72 @@ const SystemDesignFlow = ({ onBack }) => {
     const [difficultyFilter, setDifficultyFilter] = useState('All');
     const [clarificationData, setClarificationData] = useState(null);
     const { darkMode } = useDarkMode();
+    const { user } = useAuth();
+
+    // Tabs: 'library' (built-in + your generated) | 'community' (marketplace)
+    const [activeTab, setActiveTab] = useState('library');
+    const [communityDesigns, setCommunityDesigns] = useState([]);
+    const [communitySort, setCommunitySort] = useState('recent');
+    const [communityLoading, setCommunityLoading] = useState(false);
+    const [communityError, setCommunityError] = useState('');
+    const [openingId, setOpeningId] = useState(null);
+    const [publishingId, setPublishingId] = useState(null);
+    const [publishedIds, setPublishedIds] = useState(() => {
+        try { return new Set(JSON.parse(localStorage.getItem('dsa_published_ids') || '[]')); } catch { return new Set(); }
+    });
 
     // Persist generated designs to localStorage
     useEffect(() => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(customList));
     }, [customList]);
+
+    // Load community designs whenever the tab/sort changes
+    useEffect(() => {
+        if (activeTab !== 'community') return;
+        let cancelled = false;
+        setCommunityLoading(true);
+        setCommunityError('');
+        listCommunityDesigns(communitySort)
+            .then(res => { if (!cancelled) setCommunityDesigns(res.designs || []); })
+            .catch(() => { if (!cancelled) setCommunityError('Could not load the marketplace. Try again later.'); })
+            .finally(() => { if (!cancelled) setCommunityLoading(false); });
+        return () => { cancelled = true; };
+    }, [activeTab, communitySort]);
+
+    const handleOpenCommunityDesign = async (designId) => {
+        setOpeningId(designId);
+        try {
+            const full = await getCommunityDesign(designId);
+            // full.design holds the actual payload; fall back to full itself
+            setSelectedDesign(full.design || full);
+        } catch {
+            setCommunityError('Failed to open this design.');
+        } finally {
+            setOpeningId(null);
+        }
+    };
+
+    const handleLike = async (e, designId) => {
+        e.stopPropagation();
+        if (!user) { setCommunityError('Log in to like designs.'); return; }
+        try {
+            const res = await likeCommunityDesign(designId);
+            setCommunityDesigns(prev => prev.map(d => d.design_id === designId ? { ...d, likes: res.likes } : d));
+        } catch { /* ignore */ }
+    };
+
+    const handlePublish = async (e, design) => {
+        e.stopPropagation();
+        if (!user) { setGenerationError('Log in to publish to the community.'); return; }
+        setPublishingId(design.id);
+        try {
+            await publishCommunityDesign(design);
+            const next = new Set(publishedIds); next.add(design.id);
+            setPublishedIds(next);
+            localStorage.setItem('dsa_published_ids', JSON.stringify([...next]));
+        } catch { /* ignore */ }
+        finally { setPublishingId(null); }
+    };
 
     const filteredDesigns = useMemo(() => {
         return allDesigns.filter(d => {
@@ -217,6 +287,29 @@ const SystemDesignFlow = ({ onBack }) => {
                 </Paper>
             </Box>
 
+            {/* ── Tab switcher: Library vs Community Marketplace ── */}
+            <Box sx={{ maxWidth: '1200px', mx: 'auto', mb: 3, width: '100%', display: 'flex', justifyContent: 'center' }}>
+                <ToggleButtonGroup
+                    value={activeTab}
+                    exclusive
+                    onChange={(e, v) => v && setActiveTab(v)}
+                    sx={{
+                        bgcolor: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
+                        borderRadius: '14px', p: 0.5, flexWrap: 'wrap',
+                        '& .MuiToggleButton-root': {
+                            border: 'none', borderRadius: '10px !important', px: { xs: 2, sm: 3 }, py: 1, textTransform: 'none', fontWeight: 700,
+                            color: 'text.secondary',
+                            '&.Mui-selected': { bgcolor: '#FFC50F', color: '#1a1025', '&:hover': { bgcolor: '#E6B00E' } }
+                        }
+                    }}
+                >
+                    <ToggleButton value="library"><ArchitectureIcon sx={{ fontSize: 18, mr: 1 }} /> Library</ToggleButton>
+                    <ToggleButton value="community"><PublicIcon sx={{ fontSize: 18, mr: 1 }} /> Community</ToggleButton>
+                </ToggleButtonGroup>
+            </Box>
+
+            {activeTab === 'library' && (
+            <>
             <Box sx={{ maxWidth: '1200px', mx: 'auto', mb: 3, width: '100%' }}>
                 <Box sx={{ display: 'flex', gap: { xs: 1.5, sm: 2 }, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
                     {/* Search */}
@@ -428,16 +521,115 @@ const SystemDesignFlow = ({ onBack }) => {
                                         <Typography variant="body2" color="text.secondary" sx={{ mb: 3, flex: 1, lineHeight: 1.6 }}>
                                             {design.description}
                                         </Typography>
-                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 2 }}>
                                             {(design.tags || []).slice(0, 3).map(tag => (
                                                 <Chip key={tag} label={tag} size="small" variant="outlined" sx={{ fontSize: '0.7rem', height: '20px' }} />
                                             ))}
                                         </Box>
+                                        {/* Publish to community */}
+                                        <Button
+                                            size="small"
+                                            fullWidth
+                                            startIcon={publishedIds.has(design.id) ? <CheckCircleIcon /> : <PublicIcon />}
+                                            disabled={publishedIds.has(design.id) || publishingId === design.id}
+                                            onClick={(e) => handlePublish(e, design)}
+                                            sx={{
+                                                mt: 'auto', textTransform: 'none', borderRadius: '10px', fontWeight: 700,
+                                                color: publishedIds.has(design.id) ? '#63A361' : '#D49F00',
+                                                border: '1px solid', borderColor: publishedIds.has(design.id) ? 'rgba(99,163,97,0.4)' : 'rgba(255,197,15,0.4)',
+                                                '&:hover': { bgcolor: 'rgba(255,197,15,0.08)' }
+                                            }}
+                                        >
+                                            {publishingId === design.id ? <CircularProgress size={16} /> : publishedIds.has(design.id) ? 'Published to Community' : 'Publish to Community'}
+                                        </Button>
                                     </CardContent>
                                 </Card>
                             </Grid>
                         ))}
                     </Grid>
+                </Box>
+            )}
+            </>
+            )}
+
+            {/* ── Community Marketplace ── */}
+            {activeTab === 'community' && (
+                <Box sx={{ maxWidth: '1200px', mx: 'auto', width: '100%' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3, flexWrap: 'wrap', gap: 1.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                            <PublicIcon sx={{ color: '#FFC50F' }} />
+                            <Typography variant="h5" sx={{ fontWeight: 700 }} className="text-black">Community Marketplace</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            {['recent', 'popular'].map(s => (
+                                <Chip key={s} label={s === 'recent' ? '🕒 Recent' : '🔥 Popular'} onClick={() => setCommunitySort(s)}
+                                    sx={{
+                                        cursor: 'pointer', fontWeight: 600, textTransform: 'capitalize',
+                                        bgcolor: communitySort === s ? 'rgba(255,197,15,0.2)' : 'transparent',
+                                        color: communitySort === s ? '#D49F00' : 'text.secondary',
+                                        border: '1px solid', borderColor: communitySort === s ? '#FFC50F' : (darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)')
+                                    }} />
+                            ))}
+                        </Box>
+                    </Box>
+
+                    {communityError && <Typography color="error" variant="body2" sx={{ mb: 2 }}>{communityError}</Typography>}
+
+                    {communityLoading ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress sx={{ color: '#FFC50F' }} /></Box>
+                    ) : communityDesigns.length === 0 ? (
+                        <Box sx={{ textAlign: 'center', py: 8, opacity: 0.6 }}>
+                            <PublicIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1 }} />
+                            <Typography variant="h6" color="text.secondary">No community designs yet.</Typography>
+                            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Generate a design in the Library tab and publish it to be the first!</Typography>
+                        </Box>
+                    ) : (
+                        <Grid container spacing={{ xs: 2, sm: 3, md: 4 }}>
+                            {communityDesigns.map((d) => (
+                                <Grid item xs={12} sm={6} lg={4} key={d.design_id}>
+                                    <Card elevation={3}
+                                        onClick={() => handleOpenCommunityDesign(d.design_id)}
+                                        sx={{
+                                            height: '100%', display: 'flex', flexDirection: 'column', cursor: 'pointer',
+                                            bgcolor: darkMode ? 'rgba(30,20,50,0.6)' : 'rgba(255,255,255,0.85)',
+                                            border: '1px solid', borderColor: darkMode ? 'rgba(255,197,15,0.12)' : 'rgba(255,197,15,0.3)',
+                                            borderRadius: '20px', transition: 'all 0.3s ease', position: 'relative',
+                                            '&:hover': { transform: 'translateY(-6px)', '@media (hover: none)': { transform: 'none' }, borderColor: '#FFC50F' }
+                                        }}>
+                                        {openingId === d.design_id && (
+                                            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'rgba(0,0,0,0.4)', borderRadius: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>
+                                                <CircularProgress sx={{ color: '#FFC50F' }} size={32} />
+                                            </Box>
+                                        )}
+                                        <CardContent sx={{ p: { xs: 2.5, sm: 3.5 }, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                                            <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }} className="text-black">{d.title}</Typography>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+                                                <PersonIcon sx={{ fontSize: 15, color: 'text.secondary' }} />
+                                                <Typography variant="caption" color="text.secondary">{d.author_name}</Typography>
+                                                <Chip label={d.difficulty} size="small" sx={{ ml: 'auto', height: 20, fontSize: '0.65rem', bgcolor: d.difficulty === 'Hard' ? 'rgba(230,57,70,0.15)' : 'rgba(255,197,15,0.15)', color: d.difficulty === 'Hard' ? '#E63946' : '#D49F00', fontWeight: 600 }} />
+                                            </Box>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2, flex: 1, lineHeight: 1.6, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                                {d.description}
+                                            </Typography>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 'auto' }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4, cursor: 'pointer' }} onClick={(e) => handleLike(e, d.design_id)}>
+                                                        <FavoriteIcon sx={{ fontSize: 16, color: '#E63946' }} />
+                                                        <Typography variant="caption" sx={{ fontWeight: 600 }}>{d.likes}</Typography>
+                                                    </Box>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4 }}>
+                                                        <VisibilityIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                                        <Typography variant="caption" color="text.secondary">{d.views}</Typography>
+                                                    </Box>
+                                                </Box>
+                                                <Typography variant="caption" color="text.secondary">{d.module_count} modules</Typography>
+                                            </Box>
+                                        </CardContent>
+                                    </Card>
+                                </Grid>
+                            ))}
+                        </Grid>
+                    )}
                 </Box>
             )}
 
