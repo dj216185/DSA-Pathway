@@ -11,9 +11,13 @@ services:
         value: "true"
       - key: FIREBASE_CREDENTIALS_JSON
         sync: false
-      - key: OPENROUTER_API_KEY
+      - key: AWS_ACCESS_KEY_ID
         sync: false
-      - key: LLM_HTTP_TIMEOUT
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_BEDROCK_REGION
+        value: us-east-1
+      - key: LLM_READ_TIMEOUT
         value: "60"
       - key: JWT_SECRET
         sync: false
