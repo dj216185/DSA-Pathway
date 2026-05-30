@@ -910,13 +910,17 @@ Return ONLY the raw JSON object."""
         raw = call_llm_for_task(2, prompt, temperature=0.4, max_output_tokens=3000, json_mode=True)
         return robust_json_loads(raw)
 
-    def generate_system_design(self, topic: str) -> Dict[str, Any]:
+    def generate_system_design(self, topic: str, force: bool = False) -> Dict[str, Any]:
         """
         Generate a complete system design case study.
 
+        force=True skips the broadness check entirely — use this when the
+        topic was already selected from a clarification list so we never
+        enter a second round of clarification.
+
         Architecture
         ────────────
-        1. Topic validation (broadness check) — sequential, fast
+        1. Topic validation (broadness check) — skipped when force=True
         2. Three parallel LLM tasks using ThreadPoolExecutor:
              Task 0 (client pool[0]) — detailed architecture diagrams
              Task 1 (client pool[1]) — deep analysis (requirements, curveballs, costs, tradeoffs)
@@ -928,14 +932,15 @@ Return ONLY the raw JSON object."""
         """
         import concurrent.futures
 
-        # ── Step 0: Topic validation ──────────────────────────────────────
-        broadness = self.check_topic_broadness(topic)
-        if broadness.get("broad"):
-            return {
-                "status": "clarification_needed",
-                "message": broadness.get("message", f"'{topic}' is too broad. Which specific system?"),
-                "options": broadness.get("options", []),
-            }
+        # ── Step 0: Topic validation (skipped when force=True) ───────────
+        if not force:
+            broadness = self.check_topic_broadness(topic)
+            if broadness.get("broad"):
+                return {
+                    "status": "clarification_needed",
+                    "message": broadness.get("message", f"'{topic}' is too broad. Which specific system?"),
+                    "options": broadness.get("options", []),
+                }
 
         # ── Steps 1-3: Parallel generation ───────────────────────────────
         print(f"[SystemDesign] Starting 3 parallel tasks for '{topic}'")

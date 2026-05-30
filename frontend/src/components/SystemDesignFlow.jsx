@@ -93,9 +93,10 @@ const SystemDesignFlow = ({ onBack }) => {
     const handleSelectClarificationOption = async (option) => {
         setIsGenerating(true);
         setGenerationError('');
-        
+
         try {
-            const newDesign = await generateSystemDesign(option);
+            // force=true skips the broadness check so we never loop back to clarification
+            const newDesign = await generateSystemDesign(option, true);
             if (newDesign && newDesign.architecture && newDesign.architecture.length > 0) {
                 newDesign.id = newDesign.id + '-' + Math.random().toString(36).substr(2, 5);
                 setCustomList(prev => [...prev, newDesign]);

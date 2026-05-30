@@ -172,9 +172,10 @@ export const explainCode = async (code, lineRange, questionContext) => {
   return response.data;
 };
 
-export const generateSystemDesign = async (topic) => {
+export const generateSystemDesign = async (topic, force = false) => {
   const response = await api.post('/api/learning/generate-system-design', {
     topic,
+    force,
   });
   return response.data;
 };

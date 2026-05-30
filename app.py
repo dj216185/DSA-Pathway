@@ -602,18 +602,21 @@ def explain_code():
 @app.route('/api/learning/generate-system-design', methods=['POST'])
 def generate_system_design():
     """
-    Generate a complete System Design case study for a user prompt
-    Request body: { "topic": "Design Twitter" }
+    Generate a complete System Design case study.
+    Request body: { "topic": "Design Twitter", "force": false }
+    Set force=true to skip the broadness check (e.g. when user already
+    picked a clarification option — prevents infinite clarification loops).
     """
     try:
         data = request.json
         topic = data.get('topic')
-        
+        force = bool(data.get('force', False))
+
         if not topic:
             return jsonify({"error": "topic is required"}), 400
-            
-        design = learning_service.generate_system_design(topic)
-        
+
+        design = learning_service.generate_system_design(topic, force=force)
+
         return jsonify(design), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
