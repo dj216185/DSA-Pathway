@@ -2,13 +2,15 @@
 LLM Service — AWS Bedrock with sequential model fallbacks.
 
 Fallback chain (all confirmed working on this account):
-  1. amazon.nova-lite-v1:0          primary — best speed/quality balance
-  2. amazon.nova-pro-v1:0           higher quality
-  3. meta.llama3-70b-instruct-v1:0  large Llama
-  4. mistral.mixtral-8x7b-instruct-v0:1  Mixtral
-  5. amazon.nova-micro-v1:0         fast micro model
-  6. meta.llama3-8b-instruct-v1:0   small Llama
-  7. mistral.mistral-7b-instruct-v0:2    last resort
+  1. qwen.qwen3-coder-30b-a3b-v1:0       PRIMARY — Qwen3 Coder 30B
+  2. qwen.qwen3-next-80b-a3b             Qwen3 Next 80B
+  3. amazon.nova-lite-v1:0              Nova Lite
+  4. amazon.nova-pro-v1:0               Nova Pro
+  5. meta.llama3-70b-instruct-v1:0      Llama 70B
+  6. mistral.mixtral-8x7b-instruct-v0:1 Mixtral 8x7B
+  7. amazon.nova-micro-v1:0             Nova Micro
+  8. meta.llama3-8b-instruct-v1:0       Llama 8B
+  9. mistral.mistral-7b-instruct-v0:2   last resort
 
 Each model is tried in order. Any failure (throttle, timeout, bad JSON,
 service error) moves immediately to the next model.
@@ -35,6 +37,8 @@ _READ_TIMEOUT    = int(os.getenv("LLM_READ_TIMEOUT",    "60"))
 
 # Sequential fallback chain — tried in order until one succeeds.
 _MODEL_CHAIN = [
+    "qwen.qwen3-coder-30b-a3b-v1:0",       # PRIMARY
+    "qwen.qwen3-next-80b-a3b",              # Qwen3 Next 80B
     "amazon.nova-lite-v1:0",
     "amazon.nova-pro-v1:0",
     "meta.llama3-70b-instruct-v1:0",
