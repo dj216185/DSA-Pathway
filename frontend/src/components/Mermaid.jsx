@@ -5,9 +5,13 @@ import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
 
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 800;
+
 const Mermaid = ({ chart, darkMode, onNodeClick }) => {
     const [svg, setSvg] = useState('');
     const [error, setError] = useState(false);
+    const [errorMsg, setErrorMsg] = useState('');
     const [scale, setScale] = useState(1);
     const [pan, setPan] = useState({ x: 0, y: 0 });
 
@@ -23,7 +27,7 @@ const Mermaid = ({ chart, darkMode, onNodeClick }) => {
     useEffect(() => {
         let isMounted = true;
 
-        const renderChart = async () => {
+        const tryRender = async (attemptsLeft) => {
             try {
                 mermaid.initialize({
                     startOnLoad: false,
@@ -56,12 +60,28 @@ const Mermaid = ({ chart, darkMode, onNodeClick }) => {
                     setPan({ x: 0, y: 0 });
                 }
             } catch (e) {
-                console.error('Mermaid Render Error:', e);
-                if (isMounted) setError(true);
+                const isChunkError = e?.message?.includes('dynamically imported module')
+                    || e?.message?.includes('Failed to fetch')
+                    || e?.message?.includes('Loading chunk');
+
+                if (isChunkError && attemptsLeft > 0) {
+                    // Network/chunk-load error — wait briefly and retry
+                    console.warn(`Mermaid chunk load failed, retrying (${attemptsLeft} left)…`, e.message);
+                    await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+                    if (isMounted) await tryRender(attemptsLeft - 1);
+                } else {
+                    console.error('Mermaid Render Error:', e);
+                    if (isMounted) {
+                        setError(true);
+                        setErrorMsg(e?.message || 'Unknown error');
+                    }
+                }
             }
         };
 
-        renderChart();
+        setSvg('');
+        setError(false);
+        tryRender(MAX_RETRIES);
         return () => { isMounted = false; };
     }, [chart, darkMode]);
 
@@ -153,8 +173,28 @@ const Mermaid = ({ chart, darkMode, onNodeClick }) => {
     // ─── Render states ────────────────────────────────────────────────────
     if (error) {
         return (
-            <Box sx={{ p: 3, bgcolor: 'rgba(200,50,50,0.1)', color: 'error.main', borderRadius: 2, border: '1px solid rgba(200,50,50,0.3)' }}>
-                <Typography variant="body2">⚠️ Failed to render diagram. The Mermaid syntax may be invalid.</Typography>
+            <Box sx={{ borderRadius: 2, overflow: 'hidden', border: '1px solid', borderColor: 'divider' }}>
+                <Box sx={{ px: 2, py: 1, bgcolor: 'warning.main', display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="caption" sx={{ color: 'warning.contrastText', fontWeight: 600 }}>
+                        ⚠️ Diagram could not be rendered — showing source
+                    </Typography>
+                </Box>
+                <Box
+                    component="pre"
+                    sx={{
+                        m: 0, p: 2,
+                        fontSize: '0.75rem',
+                        fontFamily: 'monospace',
+                        bgcolor: darkMode ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.04)',
+                        color: 'text.primary',
+                        overflowX: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        lineHeight: 1.6,
+                    }}
+                >
+                    {chart}
+                </Box>
             </Box>
         );
     }
